@@ -128,3 +128,48 @@ def test_resend_env_detected_live(monkeypatch):
     monkeypatch.setenv("RESEND_FROM_EMAIL", "noreply@kventures.online")
     status = get_integration_status()
     assert status["email"]["mode"] == "resend"
+
+
+def test_employee_permissions_apply_to_sidebar_routes_and_daily_close(client, monkeypatch):
+    reports = []
+
+    def record_report(close, employees):
+        reports.append((close.created_by_id, [employee.email for employee in employees]))
+        return {"summary": "test report"}
+
+    monkeypatch.setattr("app.broadcast_daily_close_report", record_report)
+    login(client, "staff@test.com")
+    assert b'data-label="Daily Close"' not in client.get("/attendance").data
+    assert client.post("/daily-close", data={"action": "save_close"}).status_code == 403
+    assert client.post("/employees", data={"action": "permissions", "emp_id": "2"}).status_code == 403
+
+    owner = client.application.test_client()
+    login(owner, "owner@test.com")
+    assert b"Save permissions" in owner.get("/employees").data
+    assert owner.post("/employees", data={
+        "action": "permissions", "emp_id": "2",
+        "sections": ["overview", "daily_close", "employees", "audit", "settings",
+                     "payroll", "transactions", "debts", "custody"],
+    }).status_code == 302
+
+    page = client.get("/")
+    assert page.status_code == 200
+    assert b'data-label="Daily Close"' in page.data
+    assert b"Recent Audit Activity" not in page.data
+    for route in ("/employees", "/audit", "/settings", "/payroll", "/transactions", "/debts", "/custody"):
+        assert client.get(route).status_code == 200
+    assert b"Save permissions" not in client.get("/employees").data
+    assert client.post("/employees", data={"action": "permissions", "emp_id": "2"}).status_code == 403
+    assert client.post("/daily-close", data={"action": "delete_close"}).status_code == 403
+    assert client.get("/daily-close").status_code == 200
+    assert client.post("/daily-close", data={
+        "action": "save_close", "close_date": "2026-12-26",
+    }).status_code == 302
+    assert reports == [(2, ["staff@test.com"])]
+    assert b"2026-12-26" in client.get("/daily-close").data
+
+    assert owner.post("/employees", data={"action": "permissions", "emp_id": "2"}).status_code == 302
+    assert client.get("/daily-close").headers["Location"] == "/info"
+    assert client.post("/daily-close", data={"action": "save_close"}).status_code == 403
+    assert owner.post("/employees", data={"action": "delete", "emp_id": "2"}).status_code == 302
+    assert not db.session.get(User, 2)

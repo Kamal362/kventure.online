@@ -1,4 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>K-Ventures</title><link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}"><link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}"><script src="{{ url_for('static', filename='theme.js') }}"></script></head>
-<body><div class="auth-wrap"><div class="card" style="max-width:520px"><div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><img src="{{ url_for('static', filename='logo.svg') }}" width="36" height="36" alt="K-Ventures logo"><h1 style="margin:0">K-Ventures Mobile Money</h1></div><p style="color:var(--muted);margin:8px 0 14px">Jasikan-Buem, Ghana</p><a class="btn" href="{{ url_for('login') }}">Staff Sign In</a></div></div></body></html>
+<body><div class="auth-wrap"><div class="card" style="max-width:520px"><div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><img src="{{ url_for('static', filename='logo.svg') }}" width="36" height="36" alt="K-Ventures logo"><h1 style="margin:0">K-Ventures Mobile Money</h1></div><p style="color:var(--muted);margin:8px 0 14px">Jasikan-Buem, Ghana</p>{% if current_user %}
+  {% if home_endpoint != 'public_info' %}<a class="btn" href="{{ url_for(home_endpoint) }}">Back to workspace</a>{% endif %}
+  <form method="post" action="{{ url_for('logout') }}">
+    {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+    <button class="btn btn-sec" type="submit">Sign out</button>
+  </form>
+{% else %}
+  <a class="btn" href="{{ url_for('login') }}">Staff Sign In</a>
+{% endif %}</div></div></body></html>

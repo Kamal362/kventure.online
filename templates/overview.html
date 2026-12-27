@@ -44,7 +44,7 @@
     </div>
   </div>
 </section>
-<section class="card section-card" id="sec-overview-audit">
+{% if is_owner %}<section class="card section-card" id="sec-overview-audit">
   <button type="button" class="section-head" onclick="toggleSection('sec-overview-audit')">
     <span class="section-title">🕒 Recent Audit Activity</span>
     <span class="section-meta"><span class="badge">{{ recent_logs|length }}</span><span class="collapse-chevron">▾</span></span>
@@ -56,7 +56,7 @@
       </tbody></table>
     </div>
   </div>
-</section>
+</section>{% endif %}
 <script>
 new Chart(document.getElementById("trendChart"), {
   type: "line",

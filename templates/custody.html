@@ -14,7 +14,7 @@
     </div>
   </div>
 </section>
-<section class="card section-card" id="sec-custody-add">
+{% if is_owner %}<section class="card section-card" id="sec-custody-add">
   <button type="button" class="section-head" onclick="toggleSection('sec-custody-add')">
     <span class="section-title">➕ Add Custody Client</span>
     <span class="section-meta"><span class="collapse-chevron">▾</span></span>
@@ -29,7 +29,7 @@
       <div style="display:flex;align-items:flex-end;padding-bottom:8px"><button class="btn" style="width:100%" type="submit">Add Client</button></div>
     </form>
   </div>
-</section>
+</section>{% endif %}
 <section class="card section-card" id="sec-custody-accounts">
   <button type="button" class="section-head" onclick="toggleSection('sec-custody-accounts')">
     <span class="section-title">👥 Client Accounts</span>
@@ -43,13 +43,13 @@
         <td style="font-size:0.78rem">{{ a.email or '—' }}<br>{{ a.phone or '—' }}</td>
         <td><strong>GHS {{ "{:,.2f}".format(a.balance_ghs) }}</strong></td>
         <td class="row-actions">
-          <button class="btn btn-sm" type="button" onclick="toggleDrawer('tx-c-{{ a.id }}', 'custody', {{ a.id }})">+ Tx / Alert</button>
-          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-c-{{ a.id }}', 'custody', {{ a.id }})">Edit</button>
+{% if is_owner %}          <button class="btn btn-sm" type="button" onclick="toggleDrawer('tx-c-{{ a.id }}', 'custody', {{ a.id }})">+ Tx / Alert</button>{% endif %}
+{% if is_owner %}          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-c-{{ a.id }}', 'custody', {{ a.id }})">Edit</button>{% endif %}
           <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('hist-c-{{ a.id }}', 'custody', {{ a.id }})">History ({{ a.transactions|length }})</button>
-          <form method="post" style="display:inline" onsubmit="return confirm('Delete custody client?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_account"><input type="hidden" name="account_id" value="{{ a.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>
+          {% if is_owner %}<form method="post" style="display:inline" onsubmit="return confirm('Delete custody client?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_account"><input type="hidden" name="account_id" value="{{ a.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>{% endif %}
         </td>
       </tr>
-      <tr id="tx-c-{{ a.id }}" data-drawer-group="custody-{{ a.id }}" class="collapse-card collapsed"><td colspan="4">
+      {% if is_owner %}<tr id="tx-c-{{ a.id }}" data-drawer-group="custody-{{ a.id }}" class="collapse-card collapsed"><td colspan="4">
         <form method="post" class="sub-drawer">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="tx"><input type="hidden" name="account_id" value="{{ a.id }}">
           <div class="grid">
             <div><label>Type</label><select name="tx_type"><option value="deposit">deposit (+)</option><option value="withdrawal">withdrawal (-)</option><option value="fee">fee (-)</option><option value="adjustment">adjustment (+/-)</option></select></div>
@@ -67,8 +67,8 @@
           </label><br>
           <button class="btn btn-sm" type="submit">Record &amp; Send Balance Alert</button>
         </form>
-      </td></tr>
-      <tr id="edit-c-{{ a.id }}" data-drawer-group="custody-{{ a.id }}" class="collapse-card collapsed"><td colspan="4">
+      </td></tr>{% endif %}
+      {% if is_owner %}<tr id="edit-c-{{ a.id }}" data-drawer-group="custody-{{ a.id }}" class="collapse-card collapsed"><td colspan="4">
         <form method="post" class="sub-drawer">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="edit_account"><input type="hidden" name="account_id" value="{{ a.id }}">
           <div class="grid">
             <div><label>Name</label><input type="text" name="client_name" value="{{ a.client_name }}"></div>
@@ -78,7 +78,7 @@
           </div>
           <button class="btn btn-sm" type="submit">Save Client</button>
         </form>
-      </td></tr>
+      </td></tr>{% endif %}
       <tr id="hist-c-{{ a.id }}" data-drawer-group="custody-{{ a.id }}" class="collapse-card collapsed"><td colspan="4">
         <div class="sub-drawer">
           {% for t in a.transactions %}
@@ -92,7 +92,7 @@
                   </div>
                 {% endif %}
               </div>
-              <form method="post" style="display:inline">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_tx"><input type="hidden" name="tx_id" value="{{ t.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>
+              {% if is_owner %}<form method="post" style="display:inline">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_tx"><input type="hidden" name="tx_id" value="{{ t.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>{% endif %}
             </div>
           {% endfor %}
         </div>

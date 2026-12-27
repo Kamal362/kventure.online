@@ -8,11 +8,11 @@
     <span class="section-meta"><span class="badge">{{ logs|length }}</span><span class="collapse-chevron">▾</span></span>
   </button>
   <div class="section-body table-wrap table-scroll" style="max-height:520px">
-    <table><thead><tr><th>Time</th><th>User</th><th>Action</th><th>Details</th><th>Delete</th></tr></thead><tbody>
+    <table><thead><tr><th>Time</th><th>User</th><th>Action</th>{% if is_owner %}<th>Details</th><th>Delete</th>{% endif %}</tr></thead><tbody>
       {% for l in logs %}
       <tr>
-        <td>{{ l.created_at | ghana }}</td><td>{{ l.user.name if l.user else 'System' }}</td><td><span class="badge">{{ l.action }}</span></td><td>{{ l.details }}</td>
-        <td><form method="post" onsubmit="return confirm('Delete log?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_log"><input type="hidden" name="log_id" value="{{ l.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form></td>
+        <td>{{ l.created_at | ghana }}</td><td>{{ l.user.name if l.user else 'System' }}</td><td><span class="badge">{{ l.action }}</span></td>{% if is_owner %}<td>{{ l.details }}</td>
+        <td><form method="post" onsubmit="return confirm('Delete log?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_log"><input type="hidden" name="log_id" value="{{ l.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form></td>{% endif %}
       </tr>
       {% endfor %}
     </tbody></table>

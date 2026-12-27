@@ -13,7 +13,7 @@
 <div class="shell">
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-top">
-      <a class="brand" href="{{ url_for('overview') if current_user and current_user.role == 'owner' else url_for('attendance_page') }}">
+      <a class="brand" href="{{ url_for(home_endpoint) }}">
         <svg class="brand-logo" viewBox="0 0 36 36" width="30" height="30" aria-hidden="true">
           <defs>
             <linearGradient id="kvGoldNav" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -31,22 +31,10 @@
       <button class="rail-toggle" type="button" onclick="toggleSidebarRail()" aria-label="Expand or collapse sidebar" title="Expand / collapse sidebar">◧</button>
     </div>
     <nav class="nav">
-      {% if current_user and current_user.role == 'owner' %}
-        <a href="{{ url_for('overview') }}" class="{{ 'active' if page == 'overview' }}" data-label="Overview">📊 <span class="nav-text">Overview</span></a>
-        <a href="{{ url_for('daily_close_page') }}" class="{{ 'active' if page == 'daily_close' }}" data-label="Daily Close">🧾 <span class="nav-text">Daily Close</span></a>
-        <a href="{{ url_for('transactions_page') }}" class="{{ 'active' if page == 'transactions' }}" data-label="Sub-Tx P&L">📈 <span class="nav-text">Sub-Tx P&amp;L</span></a>
-      {% endif %}
-      <a href="{{ url_for('attendance_page') }}" class="{{ 'active' if page == 'attendance' }}" data-label="Attendance">🕒 <span class="nav-text">Attendance</span></a>
-      {% if current_user and current_user.role == 'owner' %}
-        <a href="{{ url_for('employees_page') }}" class="{{ 'active' if page == 'employees' }}" data-label="Employees">👥 <span class="nav-text">Employees</span></a>
-        <a href="{{ url_for('payroll_page') }}" class="{{ 'active' if page == 'payroll' }}" data-label="Payroll">💵 <span class="nav-text">Payroll</span></a>
-        <a href="{{ url_for('debts_page') }}" class="{{ 'active' if page == 'debts' }}" data-label="Debts & Alerts">💳 <span class="nav-text">Debts &amp; Alerts</span></a>
-        <a href="{{ url_for('custody_page') }}" class="{{ 'active' if page == 'custody' }}" data-label="Custody">🏦 <span class="nav-text">Custody</span></a>
-        <a href="{{ url_for('settings_page') }}" class="{{ 'active' if page == 'settings' }}" data-label="Integrations">⚙️ <span class="nav-text">Integrations</span></a>
-        <a href="{{ url_for('audit_page') }}" class="{{ 'active' if page == 'audit' }}" data-label="Audit Log">🛡️ <span class="nav-text">Audit Log</span></a>
-      {% endif %}
-      <a href="{{ url_for('profile_page') }}" class="{{ 'active' if page == 'profile' }}" data-label="Profile">👤 <span class="nav-text">Profile</span></a>
-      <a href="{{ url_for('public_info') }}" data-label="Public Info">ℹ️ <span class="nav-text">Public Info</span></a>
+      {% for key, endpoint, label, icon in sidebar_sections %}
+        <a href="{{ url_for(endpoint) }}" class="{{ 'active' if page == key }}" data-label="{{ label }}"
+           {% if page == key %}aria-current="page"{% endif %}>{{ icon }} <span class="nav-text">{{ label }}</span></a>
+      {% endfor %}
     </nav>
     {% if current_user %}
     <form method="post" action="{{ url_for('logout') }}">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}

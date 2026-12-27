@@ -24,6 +24,12 @@ class User(db.Model):
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow)
 
 
+class EmployeeAccess(db.Model):
+    __tablename__ = "employee_access"
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), primary_key=True)
+    sections = db.Column(db.JSON, nullable=False)
+
+
 class Wallet(db.Model):
     __tablename__ = "wallets"
     id = db.Column(db.Integer, primary_key=True)

@@ -15,7 +15,7 @@
     </div>
   </div>
 </section>
-<section class="card section-card" id="sec-tx-form">
+{% if is_owner %}<section class="card section-card" id="sec-tx-form">
   <button type="button" class="section-head" onclick="toggleSection('sec-tx-form')">
     <span class="section-title">➕ Log Transaction</span>
     <span class="section-meta"><span class="collapse-chevron">▾</span></span>
@@ -32,25 +32,25 @@
       <div style="display:flex;align-items:flex-end;padding-bottom:8px"><button class="btn" style="width:100%" type="submit">Log Tx</button></div>
     </form>
   </div>
-</section>
+</section>{% endif %}
 <section class="card section-card" id="sec-tx-ledger">
   <button type="button" class="section-head" onclick="toggleSection('sec-tx-ledger')">
     <span class="section-title">📒 Ledger</span>
     <span class="section-meta"><span class="badge">{{ txs|length }}</span><span class="collapse-chevron">▾</span></span>
   </button>
   <div class="section-body table-wrap table-scroll">
-    <table><thead><tr><th>Date</th><th>Type</th><th>Pool</th><th>Amount</th><th>Counterparty</th><th>Ref</th><th>Actions</th></tr></thead><tbody>
+    <table><thead><tr><th>Date</th><th>Type</th><th>Pool</th><th>Amount</th><th>Counterparty</th><th>Ref</th>{% if is_owner %}<th>Actions</th>{% endif %}</tr></thead><tbody>
       {% for t in txs %}
       <tr>
         <td>{{ t.tx_date }}</td><td>{{ t.tx_type }}</td><td><span class="badge badge-pool">{{ t.money_pool }}</span></td>
         <td class="{{ 'pos' if t.amount_ghs > 0 else ('neg' if t.amount_ghs < 0 else '') }}">GHS {{ "{:+,.2f}".format(t.amount_ghs) }}</td>
         <td>{{ t.counterparty }}</td><td>{{ t.reference }}</td>
-        <td class="row-actions">
+        {% if is_owner %}<td class="row-actions">
           <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-tx-{{ t.id }}', 'tx', {{ t.id }})">Edit</button>
           <form method="post" style="display:inline" onsubmit="return confirm('Delete tx?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete"><input type="hidden" name="tx_id" value="{{ t.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>
-        </td>
+        </td>{% endif %}
       </tr>
-      <tr id="edit-tx-{{ t.id }}" data-drawer-group="tx-{{ t.id }}" class="collapse-card collapsed"><td colspan="7">
+      {% if is_owner %}<tr id="edit-tx-{{ t.id }}" data-drawer-group="tx-{{ t.id }}" class="collapse-card collapsed"><td colspan="7">
         <form method="post" class="sub-drawer">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="edit"><input type="hidden" name="tx_id" value="{{ t.id }}">
           <div class="grid">
             <div><label>Date</label><input type="date" name="tx_date" value="{{ t.tx_date }}"></div>
@@ -63,7 +63,7 @@
           </div>
           <button class="btn btn-sm" type="submit">Save</button>
         </form>
-      </td></tr>
+      </td></tr>{% endif %}
       {% endfor %}
     </tbody></table>
   </div>

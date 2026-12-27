@@ -6,7 +6,7 @@ from functools import wraps
 from pathlib import Path
 
 from flask import (
-    Flask, Response, flash, redirect, send_from_directory,
+    Flask, Response, abort, flash, redirect, send_from_directory,
     render_template, request, session, url_for,
 )
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -16,7 +16,7 @@ from config import Config, load_dotenv
 from models import (
     Attendance, AuditLog, CustodyAccount, CustodyTransaction,
     DailyClose, DailyCloseWallet, DebtRecord, DebtRepayment,
-    PayrollRecord, TransactionLedger, User, Wallet, db,
+    EmployeeAccess, PayrollRecord, TransactionLedger, User, Wallet, db,
 )
 from services.accounting import compute_daily_close_metrics, compute_subsequent_pnl
 from services.providers import (
@@ -27,6 +27,29 @@ from services.providers import (
 
 BASE_DIR = Path(__file__).resolve().parent
 ALLOWED_AVATAR_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+
+NAV_SECTIONS = (
+    ("overview", "overview", "Overview", "📊"),
+    ("daily_close", "daily_close_page", "Daily Close", "🧾"),
+    ("transactions", "transactions_page", "Sub-Tx P&L", "📈"),
+    ("attendance", "attendance_page", "Attendance", "🕒"),
+    ("employees", "employees_page", "Employees", "👥"),
+    ("payroll", "payroll_page", "Payroll", "💵"),
+    ("debts", "debts_page", "Debts & Alerts", "💳"),
+    ("custody", "custody_page", "Custody", "🏦"),
+    ("settings", "settings_page", "Integrations", "⚙️"),
+    ("audit", "audit_page", "Audit Log", "🛡️"),
+    ("profile", "profile_page", "Profile", "👤"),
+    ("public_info", "public_info", "Public Info", "ℹ️"),
+)
+DEFAULT_EMPLOYEE_SECTIONS = frozenset({"attendance", "profile", "public_info"})
+SECTION_KEYS = frozenset(section[0] for section in NAV_SECTIONS)
+
+
+def employee_sections(user_id):
+    access = db.session.get(EmployeeAccess, user_id)
+    return frozenset(access.sections) if access else DEFAULT_EMPLOYEE_SECTIONS
+
 
 DAILY_CLOSE_NUMERIC_FIELDS = {
     "opening_equity": "Opening Equity",
@@ -152,7 +175,44 @@ def create_app(test_config=None):
 
     @app.context_processor
     def inject_user():
-        return {"current_user": current_user()}
+        user = current_user()
+        allowed = visible_sections(user)
+        return {
+            "current_user": user,
+            "is_owner": bool(user and user.role == "owner"),
+            "sidebar_sections": [section for section in NAV_SECTIONS if section[0] in allowed],
+            "home_endpoint": home_endpoint(user),
+        }
+
+    def visible_sections(user):
+        if user is None:
+            return {"public_info"}
+        return SECTION_KEYS if user.role == "owner" else employee_sections(user.id)
+
+    def daily_report_recipients():
+        employees = User.query.filter_by(role="employee", is_active=True, is_archived=False).all()
+        return [employee for employee in employees if "daily_close" in employee_sections(employee.id)]
+
+    def home_endpoint(user):
+        allowed = visible_sections(user)
+        return next((endpoint for key, endpoint, _, _ in NAV_SECTIONS if key in allowed), "public_info")
+
+    def section_required(section, *employee_actions):
+        def decorate(fn):
+            @login_required
+            @wraps(fn)
+            def wrapper(user, *args, **kwargs):
+                if user.role != "owner":
+                    if section not in employee_sections(user.id):
+                        if request.method == "POST":
+                            abort(403)
+                        flash("You do not have access to this section.", "error")
+                        return redirect(url_for(home_endpoint(user)))
+                    if request.method == "POST" and request.form.get("action") not in employee_actions:
+                        abort(403)
+                return fn(user, *args, **kwargs)
+            return wrapper
+        return decorate
 
     def login_required(fn):
         @wraps(fn)
@@ -182,7 +242,7 @@ def create_app(test_config=None):
                 return redirect(url_for("login"))
             if user.role != "owner":
                 flash("Owner permission required.", "error")
-                return redirect(url_for("attendance_page"))
+                return redirect(url_for(home_endpoint(user)))
             return fn(user, *args, **kwargs)
         return wrapper
 
@@ -203,7 +263,7 @@ def create_app(test_config=None):
             else:
                 session["user_id"] = user.id
                 log_action(user.id, "login", f"Signed in as {user.role}")
-                return redirect(url_for("overview" if user.role == "owner" else "attendance_page"))
+                return redirect(url_for(home_endpoint(user)))
         return render_template("login.html")
 
     @app.route("/logout", methods=["POST"])
@@ -271,7 +331,7 @@ def create_app(test_config=None):
         return render_template("reset.html")
 
     @app.route("/profile", methods=["GET", "POST"])
-    @login_required
+    @section_required("profile", "update_info", "change_password")
     def profile_page(user):
         if request.method == "POST":
             action = request.form.get("action")
@@ -318,7 +378,7 @@ def create_app(test_config=None):
         return render_template("profile.html", page="profile")
 
     @app.route("/")
-    @owner_required
+    @section_required("overview")
     def overview(user):
         closes = DailyClose.query.order_by(DailyClose.close_date.asc()).all()
         latest = closes[-1] if closes else None
@@ -336,7 +396,7 @@ def create_app(test_config=None):
             "profit": [round(c.operating_result, 2) for c in closes[-30:]],
             "sub_pnl": [round(c.subsequent_pnl, 2) for c in closes[-30:]],
         }
-        recent_logs = AuditLog.query.order_by(AuditLog.created_at.desc()).limit(50).all()
+        recent_logs = AuditLog.query.order_by(AuditLog.created_at.desc()).limit(50).all() if user.role == "owner" else []
         summary_rows = [
             {"category": "Daily Close", "item": latest.close_date if latest else "None", "metric": f"Equity GHS {(latest.closing_equity if latest else 0):,.2f}", "status": f"Result {(latest.operating_result if latest else 0):+,.2f}"},
             {"category": "Custody", "item": f"{len(custody_accounts)} clients", "metric": f"GHS {custody_total:,.2f}", "status": "Active"},
@@ -427,7 +487,7 @@ def create_app(test_config=None):
 
     # --- Daily Close ---
     @app.route("/daily-close", methods=["GET", "POST"])
-    @owner_required
+    @section_required("daily_close", "save_close")
     def daily_close_page(user):
         if request.method == "POST":
             action = request.form.get("action")
@@ -462,8 +522,7 @@ def create_app(test_config=None):
             elif action == "resend_report":
                 dc = db.session.get(DailyClose, int(request.form.get("close_id", 0)))
                 if dc:
-                    staff = User.query.filter_by(role="employee", is_active=True, is_archived=False).all()
-                    res = broadcast_daily_close_report(dc, staff)
+                    res = broadcast_daily_close_report(dc, daily_report_recipients())
                     dc.report_email_summary = res["summary"]
                     db.session.commit()
                     log_action(user.id, "daily_report_resent", f"{dc.close_date}: {res['summary']}")
@@ -591,8 +650,7 @@ def create_app(test_config=None):
                     for w, bal in wallet_items:
                         db.session.add(DailyCloseWallet(daily_close_id=dc.id, wallet_id=w.id, wallet_name_snapshot=w.name, balance=bal))
 
-                    staff = User.query.filter_by(role="employee", is_active=True, is_archived=False).all()
-                    email_res = broadcast_daily_close_report(dc, staff)
+                    email_res = broadcast_daily_close_report(dc, daily_report_recipients())
                     dc.report_email_summary = email_res["summary"]
                     db.session.commit()
                     log_action(user.id, "daily_close_saved", f"{close_date} | Email {email_res['summary']}")
@@ -615,7 +673,7 @@ def create_app(test_config=None):
 
     # --- Subsequent Transactions ---
     @app.route("/transactions", methods=["GET", "POST"])
-    @owner_required
+    @section_required("transactions")
     def transactions_page(user):
         today = datetime.now(Config.APP_TIMEZONE).strftime("%Y-%m-%d")
         if request.method == "POST":
@@ -677,7 +735,7 @@ def create_app(test_config=None):
 
     # --- Attendance ---
     @app.route("/attendance", methods=["GET", "POST"])
-    @login_required
+    @section_required("attendance", "clock_in", "clock_out")
     def attendance_page(user):
         if request.method == "POST":
             action = request.form.get("action")
@@ -728,7 +786,7 @@ def create_app(test_config=None):
 
     # --- Employees ---
     @app.route("/employees", methods=["GET", "POST"])
-    @owner_required
+    @section_required("employees")
     def employees_page(user):
         if request.method == "POST":
             action = request.form.get("action")
@@ -747,6 +805,18 @@ def create_app(test_config=None):
                     em_status = send_email_notice(email, "You're invited to K-Ventures", f"Hello {name},\n\nActivate here:\n{setup_url}\n")
                     log_action(user.id, "employee_invited", f"{email} ({em_status})")
                     flash(f"Invited {name}. Email status: {em_status}. Setup URL: {setup_url}", "success")
+            elif action == "permissions":
+                employee = db.session.get(User, request.form.get("emp_id", type=int) or 0)
+                sections = set(request.form.getlist("sections"))
+                if not employee or employee.role != "employee" or not sections <= SECTION_KEYS:
+                    abort(400)
+                access = db.session.get(EmployeeAccess, employee.id)
+                if access is None:
+                    access = EmployeeAccess(user_id=employee.id)
+                    db.session.add(access)
+                access.sections = sorted(sections)
+                log_action(user.id, "employee_permissions_updated", f"{employee.email}: {', '.join(access.sections)}")
+                flash(f"Updated permissions for {employee.name}.", "success")
             elif action == "toggle":
                 emp = db.session.get(User, int(request.form.get("emp_id", 0)))
                 if emp and emp.id != user.id:
@@ -795,6 +865,10 @@ def create_app(test_config=None):
                         {"uid": emp_id},
                     )
                     db.session.flush()
+                    access = db.session.get(EmployeeAccess, emp.id)
+                    if access:
+                        db.session.delete(access)
+                        db.session.flush()
                     db.session.delete(emp)
                     db.session.commit()
                     log_action(user.id, "employee_deleted", email)
@@ -802,11 +876,17 @@ def create_app(test_config=None):
             return redirect(url_for("employees_page"))
 
         employees = User.query.order_by(User.id.asc()).all()
-        return render_template("employees.html", page="employees", employees=employees)
+        permissions = {}
+        if user.role == "owner":
+            permissions = {access.user_id: access.sections for access in EmployeeAccess.query.all()}
+        return render_template(
+            "employees.html", page="employees", employees=employees,
+            nav_sections=NAV_SECTIONS, permissions=permissions, default_sections=DEFAULT_EMPLOYEE_SECTIONS,
+        )
 
     # --- Payroll ---
     @app.route("/payroll", methods=["GET", "POST"])
-    @owner_required
+    @section_required("payroll")
     def payroll_page(user):
         if request.method == "POST":
             action = request.form.get("action") or "create"
@@ -849,7 +929,7 @@ def create_app(test_config=None):
 
     # --- Debts & Due-Date Reminders ---
     @app.route("/debts", methods=["GET", "POST"])
-    @owner_required
+    @section_required("debts")
     def debts_page(user):
         today = datetime.now(Config.APP_TIMEZONE).strftime("%Y-%m-%d")
         if request.method == "POST":
@@ -950,7 +1030,7 @@ def create_app(test_config=None):
 
     # --- Client Custody & Automatic Balance Alerts ---
     @app.route("/custody", methods=["GET", "POST"])
-    @owner_required
+    @section_required("custody")
     def custody_page(user):
         tz = Config.APP_TIMEZONE
         today = datetime.now(tz).strftime("%Y-%m-%d")
@@ -1058,7 +1138,7 @@ def create_app(test_config=None):
 
     # --- Settings ---
     @app.route("/settings", methods=["GET", "POST"])
-    @owner_required
+    @section_required("settings")
     def settings_page(user):
         if request.method == "POST":
             action = request.form.get("action")
@@ -1079,7 +1159,7 @@ def create_app(test_config=None):
 
     # --- Audit Log ---
     @app.route("/audit", methods=["GET", "POST"])
-    @owner_required
+    @section_required("audit")
     def audit_page(user):
         if request.method == "POST" and request.form.get("action") == "delete_log":
             entry = db.session.get(AuditLog, int(request.form.get("log_id", 0)))

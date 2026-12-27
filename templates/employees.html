@@ -2,7 +2,7 @@
 {% block title %}Employees — K-Ventures{% endblock %}
 {% block heading %}👥 Employees &amp; Access{% endblock %}
 {% block content %}
-<section class="card section-card" id="sec-emp-invite">
+{% if is_owner %}<section class="card section-card" id="sec-emp-invite">
   <button type="button" class="section-head" onclick="toggleSection('sec-emp-invite')">
     <span class="section-title">✉️ Invite Employee</span>
     <span class="section-meta"><span class="collapse-chevron">▾</span></span>
@@ -15,27 +15,27 @@
       <div style="display:flex;align-items:flex-end;padding-bottom:8px"><button class="btn" style="width:100%" type="submit">Send Invite</button></div>
     </form>
   </div>
-</section>
+</section>{% endif %}
 <section class="card section-card" id="sec-emp-list">
   <button type="button" class="section-head" onclick="toggleSection('sec-emp-list')">
     <span class="section-title">👥 Team Directory</span>
     <span class="section-meta"><span class="badge">{{ employees|length }}</span><span class="collapse-chevron">▾</span></span>
   </button>
   <div class="section-body table-wrap table-scroll">
-    <table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+    <table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Status</th>{% if is_owner %}<th>Actions</th>{% endif %}</tr></thead><tbody>
       {% for e in employees %}
       <tr>
         <td>{{ e.name }}</td><td>{{ e.email }}</td><td>{{ e.phone }}</td><td>{{ e.role }}</td>
         <td><span class="badge {{ 'badge-ok' if e.is_active else 'badge-err' }}">{{ 'Active' if e.is_active else 'Disabled' }}</span></td>
-        <td class="row-actions">
+        {% if is_owner %}<td class="row-actions">
           <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-emp-{{ e.id }}', 'emp', {{ e.id }})">Edit</button>
           {% if e.id != current_user.id %}
           <form method="post" style="display:inline">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="toggle"><input type="hidden" name="emp_id" value="{{ e.id }}"><button class="btn btn-sec btn-sm" type="submit">{{ 'Disable' if e.is_active else 'Enable' }}</button></form>
           <form method="post" style="display:inline" onsubmit="return confirm('Delete {{ e.email }}?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete"><input type="hidden" name="emp_id" value="{{ e.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>
           {% endif %}
-        </td>
+        </td>{% endif %}
       </tr>
-      <tr id="edit-emp-{{ e.id }}" data-drawer-group="emp-{{ e.id }}" class="collapse-card collapsed"><td colspan="6">
+      {% if is_owner %}<tr id="edit-emp-{{ e.id }}" data-drawer-group="emp-{{ e.id }}" class="collapse-card collapsed"><td colspan="6">
         <form method="post" class="sub-drawer">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="edit"><input type="hidden" name="emp_id" value="{{ e.id }}">
           <div class="grid">
             <div><label>Name</label><input type="text" name="name" value="{{ e.name }}"></div>
@@ -44,7 +44,27 @@
           </div>
           <button class="btn btn-sm" type="submit">Save</button>
         </form>
-      </td></tr>
+        {% if e.role == 'employee' %}
+        <form method="post" class="sub-drawer">
+          {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+          <input type="hidden" name="action" value="permissions">
+          <input type="hidden" name="emp_id" value="{{ e.id }}">
+          <fieldset>
+            <legend>Sidebar permissions</legend>
+            <p>Daily Close also allows submitting new closes and receiving close reports. Attendance allows clocking in and out.</p>
+            <div class="grid permission-options">
+              {% for key, _, label, _ in nav_sections %}
+              <label>
+                <input type="checkbox" name="sections" value="{{ key }}" {% if key in permissions.get(e.id, default_sections) %}checked{% endif %}>
+                {{ label }}
+              </label>
+              {% endfor %}
+            </div>
+          </fieldset>
+          <button class="btn btn-sm" type="submit">Save permissions</button>
+        </form>
+        {% endif %}
+      </td></tr>{% endif %}
       {% endfor %}
     </tbody></table>
   </div>
