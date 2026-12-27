@@ -1,5 +1,6 @@
 import csv
 import io
+import math
 import secrets
 from datetime import datetime
 from functools import wraps
@@ -135,9 +136,25 @@ def _sync_daily_close_sub_pnl(close_date: str):
     _recompute_daily_close(dc)
 
 
-def _recompute_custody_account(account: CustodyAccount):
+def _activity_amount():
+    try:
+        amount = float(request.form.get("amount_ghs", ""))
+    except ValueError:
+        return 0.0
+    return round(amount, 2) if math.isfinite(amount) else 0.0
+
+
+def _recompute_debt_activity(debt):
+    entries = DebtRepayment.query.filter_by(debt_id=debt.id).order_by(DebtRepayment.id).all()
+    running = round(debt.principal_ghs - debt.repaid_ghs + sum(entry.amount_ghs for entry in entries), 2)
+    for entry in entries:
+        running = round(running - entry.amount_ghs, 2)
+        entry.balance_after_ghs = running
+
+
+def _recompute_custody_account(account: CustodyAccount, opening_balance=0.0):
     txs = CustodyTransaction.query.filter_by(account_id=account.id).order_by(CustodyTransaction.id.asc()).all()
-    running = 0.0
+    running = opening_balance
     for tx in txs:
         tx.balance_before_ghs = round(running, 2)
         running = round(running + float(tx.delta_ghs or 0.0), 2)
@@ -952,7 +969,7 @@ def create_app(test_config=None):
                 log_action(user.id, "debt_added", f"{cp} GHS {amt:,.2f}")
                 flash("Debt record saved.", "success")
             elif action == "edit":
-                d = db.session.get(DebtRecord, int(request.form.get("debt_id", 0)))
+                d = db.session.get(DebtRecord, int(request.form.get("debt_id", 0)), with_for_update=True)
                 if d:
                     d.counterparty = (request.form.get("counterparty") or d.counterparty).strip()
                     d.contact_email = (request.form.get("contact_email") or "").strip().lower()
@@ -962,6 +979,7 @@ def create_app(test_config=None):
                     pool = request.form.get("money_pool", d.money_pool)
                     d.money_pool = pool if pool in {"reserve", "active"} else "active"
                     d.principal_ghs = float(request.form.get("principal_ghs") or d.principal_ghs)
+                    _recompute_debt_activity(d)
                     d.notes = (request.form.get("notes") or "").strip()
                     db.session.commit()
                     log_action(user.id, "debt_edited", d.counterparty)
@@ -993,33 +1011,55 @@ def create_app(test_config=None):
                 db.session.commit()
                 log_action(user.id, "debt_due_reminders", f"Sent {sent_count} due/overdue reminders")
                 flash(f"Sent due/overdue reminders for {sent_count} account(s).", "success")
-            elif action == "repay":
-                d = db.session.get(DebtRecord, int(request.form.get("debt_id", 0)))
-                amt = float(request.form.get("amount_ghs") or 0.0)
-                ref = (request.form.get("reference") or "").strip()
-                pool = request.form.get("money_pool") or (d.money_pool if d else "active")
-                if d and 0 < amt <= d.outstanding_ghs:
-                    d.repaid_ghs = round(d.repaid_ghs + amt, 2)
-                    rem = d.outstanding_ghs
-                    db.session.add(DebtRepayment(debt_id=d.id, amount_ghs=amt, balance_after_ghs=rem, money_pool=pool if pool in {"reserve", "active"} else "active", reference=ref))
-                    db.session.add(TransactionLedger(tx_date=today, tx_type="debt_repayment", money_pool=pool if pool in {"reserve", "active"} else "active", amount_ghs=0.0, counterparty=d.counterparty, reference=ref, notes=f"Paid GHS {amt:,.2f} (Balance: GHS {rem:,.2f})", debt_id=d.id, created_by_id=user.id))
-                    db.session.commit()
-                    log_action(user.id, "debt_repaid", f"{d.counterparty}: GHS {amt:,.2f}")
-                    flash(f"Paid GHS {amt:,.2f}. Remaining: GHS {rem:,.2f}.", "success")
+            elif action in {"repay", "advance"}:
+                debt_id = request.form.get("debt_id", type=int)
+                debt = db.session.get(DebtRecord, debt_id, with_for_update=True) if debt_id else None
+                amount = _activity_amount()
+                is_advance = action == "advance"
+                if debt and amount > 0 and (is_advance or amount <= debt.outstanding_ghs):
+                    if is_advance:
+                        debt.principal_ghs = round(debt.principal_ghs + amount, 2)
+                    else:
+                        debt.repaid_ghs = round(debt.repaid_ghs + amount, 2)
+                    reference = (request.form.get("reference") or "").strip()[:120]
+                    pool = request.form.get("money_pool") or debt.money_pool
+                    pool = pool if pool in {"reserve", "active"} else "active"
+                    label = "Additional funds" if is_advance else "Part payment"
+                    # A negative payment is an advance and increases the balance.
+                    entry = DebtRepayment(
+                        debt_id=debt.id, amount_ghs=-amount if is_advance else amount,
+                        balance_after_ghs=debt.outstanding_ghs, money_pool=pool, reference=reference,
+                    )
+                    db.session.add(entry)
+                    db.session.add(TransactionLedger(
+                        tx_date=today, tx_type="debt_advance" if is_advance else "debt_repayment",
+                        money_pool=pool, amount_ghs=0.0, counterparty=debt.counterparty,
+                        reference=reference, notes=f"{label}: GHS {amount:,.2f} (Balance: GHS {debt.outstanding_ghs:,.2f})",
+                        debt_id=debt.id, created_by_id=user.id,
+                    ))
+                    log_action(user.id, "debt_advanced" if is_advance else "debt_repaid", f"{debt.counterparty}: GHS {amount:,.2f}")
+                    flash(f"Recorded {label.lower()}. Outstanding: GHS {debt.outstanding_ghs:,.2f}.", "success")
                 else:
-                    flash("Invalid repayment amount.", "error")
+                    flash("Enter a positive amount. A payment cannot exceed the outstanding balance.", "error")
             elif action == "delete_repayment":
-                rp = db.session.get(DebtRepayment, int(request.form.get("repayment_id", 0)))
-                if rp:
-                    d = db.session.get(DebtRecord, rp.debt_id)
-                    rid = rp.id
-                    db.session.delete(rp)
+                entry_id = request.form.get("repayment_id", type=int)
+                debt_id = db.session.scalar(db.select(DebtRepayment.debt_id).filter_by(id=entry_id))
+                debt = db.session.get(DebtRecord, debt_id, with_for_update=True) if debt_id else None
+                entry = db.session.get(DebtRepayment, entry_id) if debt else None
+                if entry:
+                    if entry.amount_ghs < 0:
+                        principal = round(debt.principal_ghs + entry.amount_ghs, 2)
+                        if principal < debt.repaid_ghs:
+                            flash("Remove the related payments before removing this advance.", "error")
+                            return redirect(url_for("debts_page"))
+                        debt.principal_ghs = principal
+                    else:
+                        debt.repaid_ghs = max(0.0, round(debt.repaid_ghs - entry.amount_ghs, 2))
+                    db.session.delete(entry)
                     db.session.flush()
-                    if d:
-                        d.repaid_ghs = round(sum(x.amount_ghs for x in d.repayments), 2)
-                    db.session.commit()
-                    log_action(user.id, "repayment_deleted", f"#{rid}")
-                    flash("Repayment deleted.", "success")
+                    _recompute_debt_activity(debt)
+                    log_action(user.id, "debt_activity_removed", f"{debt.counterparty}: #{entry_id}, GHS {abs(entry.amount_ghs):,.2f}")
+                    flash("Activity removed and balance recalculated.", "success")
             return redirect(url_for("debts_page"))
 
         debts = DebtRecord.query.order_by(DebtRecord.created_at.desc()).all()
@@ -1081,55 +1121,56 @@ def create_app(test_config=None):
                     log_action(user.id, "custody_account_deleted", cname)
                     flash("Client custody account deleted.", "success")
             elif action == "tx":
-                acc = db.session.get(CustodyAccount, int(request.form.get("account_id", 0)))
+                account_id = request.form.get("account_id", type=int)
+                acc = db.session.get(CustodyAccount, account_id, with_for_update=True) if account_id else None
                 tx_type = request.form.get("tx_type", "deposit")
-                amt = abs(float(request.form.get("amount_ghs") or 0.0))
-                delta = -amt if tx_type in {"withdrawal", "fee"} else amt
-                if tx_type == "adjustment":
-                    delta = float(request.form.get("amount_ghs") or 0.0)
-                if acc and delta != 0.0:
-                    before = acc.balance_ghs
-                    after = round(before + delta, 2)
-                    ref = (request.form.get("reference") or "").strip()
-                    r_name = (request.form.get("recipient_name") or "").strip()
-                    r_contact = (request.form.get("recipient_contact") or "").strip().lower()
-                    r_phone = (request.form.get("recipient_phone") or "").strip()
-                    r_stamp = (request.form.get("recipient_timestamp") or now_stamp).strip()
-                    cash_taken = request.form.get("cash_taken") == "1"
-                    cash_taken_at = now_stamp if cash_taken else ""
-                    r_summary = " | ".join([p for p in [r_name, r_contact, r_phone, r_stamp] if p])
+                amount = _activity_amount()
+                if not acc or not amount or tx_type not in {"deposit", "withdrawal", "fee", "adjustment"} or (amount < 0 and tx_type != "adjustment"):
+                    flash("Choose a valid activity and enter a positive amount. Adjustments may be negative.", "error")
+                    return redirect(url_for("custody_page"))
+                delta = -amount if tx_type in {"withdrawal", "fee"} else amount
+                before = acc.balance_ghs
+                after = round(before + delta, 2)
+                ref = (request.form.get("reference") or "").strip()
+                r_name = (request.form.get("recipient_name") or "").strip()
+                r_contact = (request.form.get("recipient_contact") or "").strip().lower()
+                r_phone = (request.form.get("recipient_phone") or "").strip()
+                r_stamp = (request.form.get("recipient_timestamp") or now_stamp).strip()
+                cash_taken = request.form.get("cash_taken") == "1"
+                cash_taken_at = now_stamp if cash_taken else ""
+                r_summary = " | ".join([p for p in [r_name, r_contact, r_phone, r_stamp] if p])
 
-                    alert_res = send_custody_balance_alert(
-                        acc, tx_type, delta, before, after, ref,
-                        recipient_info=r_summary, cash_taken=cash_taken,
-                    )
-                    tx = CustodyTransaction(
-                        account_id=acc.id, tx_date=request.form.get("tx_date") or today,
-                        tx_type=tx_type, delta_ghs=delta, balance_before_ghs=before,
-                        balance_after_ghs=after, reference=ref,
-                        notes=(request.form.get("notes") or "").strip(),
-                        recipient_name=r_name, recipient_contact=r_contact,
-                        recipient_phone=r_phone, recipient_timestamp=r_stamp,
-                        cash_taken=cash_taken, cash_taken_at=cash_taken_at,
-                        alert_status=alert_res, created_by_id=user.id,
-                    )
-                    acc.balance_ghs = after
-                    db.session.add(tx)
-                    db.session.commit()
-                    log_action(user.id, "custody_tx_alert", f"{acc.client_name} {delta:+,.2f} -> {alert_res}")
-                    flash(f"Updated {acc.client_name} balance to GHS {after:,.2f}. Alert: {alert_res}", "success")
+                alert_res = send_custody_balance_alert(
+                    acc, tx_type, delta, before, after, ref,
+                    recipient_info=r_summary, cash_taken=cash_taken,
+                )
+                tx = CustodyTransaction(
+                    account_id=acc.id, tx_date=request.form.get("tx_date") or today,
+                    tx_type=tx_type, delta_ghs=delta, balance_before_ghs=before,
+                    balance_after_ghs=after, reference=ref,
+                    notes=(request.form.get("notes") or "").strip(),
+                    recipient_name=r_name, recipient_contact=r_contact,
+                    recipient_phone=r_phone, recipient_timestamp=r_stamp,
+                    cash_taken=cash_taken, cash_taken_at=cash_taken_at,
+                    alert_status=alert_res, created_by_id=user.id,
+                )
+                acc.balance_ghs = after
+                db.session.add(tx)
+                db.session.commit()
+                log_action(user.id, "custody_tx_alert", f"{acc.client_name} {delta:+,.2f} -> {alert_res}")
+                flash(f"Updated {acc.client_name} balance to GHS {after:,.2f}. Alert: {alert_res}", "success")
             elif action == "delete_tx":
-                tx = db.session.get(CustodyTransaction, int(request.form.get("tx_id", 0)))
+                tx_id = request.form.get("tx_id", type=int)
+                account_id = db.session.scalar(db.select(CustodyTransaction.account_id).filter_by(id=tx_id))
+                account = db.session.get(CustodyAccount, account_id, with_for_update=True) if account_id else None
+                tx = db.session.get(CustodyTransaction, tx_id) if account else None
                 if tx:
-                    acc = db.session.get(CustodyAccount, tx.account_id)
-                    tid = tx.id
+                    opening = round(account.balance_ghs - sum(item.delta_ghs for item in account.transactions), 2)
                     db.session.delete(tx)
                     db.session.flush()
-                    if acc:
-                        _recompute_custody_account(acc)
-                    db.session.commit()
-                    log_action(user.id, "custody_tx_deleted", f"#{tid}")
-                    flash("Custody transaction deleted & balance recalculated.", "success")
+                    _recompute_custody_account(account, opening)
+                    log_action(user.id, "custody_tx_deleted", f"#{tx_id}")
+                    flash("Activity removed and balance recalculated.", "success")
             return redirect(url_for("custody_page"))
 
         accounts = CustodyAccount.query.order_by(CustodyAccount.client_name.asc()).all()

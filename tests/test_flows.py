@@ -173,3 +173,41 @@ def test_employee_permissions_apply_to_sidebar_routes_and_daily_close(client, mo
     assert client.post("/daily-close", data={"action": "save_close"}).status_code == 403
     assert owner.post("/employees", data={"action": "delete", "emp_id": "2"}).status_code == 302
     assert not db.session.get(User, 2)
+
+
+def test_account_activity_adds_and_reverses_payments(client, monkeypatch):
+    from models import CustodyAccount, CustodyTransaction, DebtRecord, DebtRepayment
+
+    monkeypatch.setattr("app.send_custody_balance_alert", lambda *args, **kwargs: "mock_sent")
+    login(client, "owner@test.com")
+
+    def post(route, action, **fields):
+        response = client.post(route, data={"action": action, **fields})
+        assert response.status_code == 302
+
+    post("/debts", "add", counterparty="Client", principal_ghs="300")
+    post("/debts", "repay", debt_id=1, amount_ghs="80")
+    post("/debts", "advance", debt_id=1, amount_ghs="100")
+    post("/debts", "repay", debt_id=1, amount_ghs="20")
+    debt = db.session.get(DebtRecord, 1)
+    assert (debt.principal_ghs, debt.repaid_ghs, debt.outstanding_ghs) == (400, 100, 300)
+    assert b"Additional funds" in client.get("/debts").data
+
+    post("/debts", "delete_repayment", repayment_id=1)
+    assert db.session.get(DebtRepayment, 3).balance_after_ghs == 380
+    post("/debts", "delete_repayment", repayment_id=2)
+    assert (debt.principal_ghs, debt.repaid_ghs, debt.outstanding_ghs) == (300, 20, 280)
+    post("/debts", "delete_repayment", repayment_id=2)
+    assert debt.principal_ghs == 300
+
+    post("/custody", "add_account", client_name="Client", opening_balance="345")
+    post("/custody", "tx", account_id=1, tx_type="deposit", amount_ghs="50", reference="PART-1")
+    post("/custody", "tx", account_id=1, tx_type="withdrawal", amount_ghs="100")
+    account = db.session.get(CustodyAccount, 1)
+    assert account.balance_ghs == 295
+    assert b"PART-1" in client.get("/custody").data
+    post("/custody", "delete_tx", tx_id=2)
+    assert account.balance_ghs == 245
+    assert db.session.get(CustodyTransaction, 3).balance_after_ghs == 245
+    post("/custody", "delete_tx", tx_id=3)
+    assert account.balance_ghs == 345

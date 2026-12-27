@@ -43,31 +43,11 @@
         <td style="font-size:0.78rem">{{ a.email or '—' }}<br>{{ a.phone or '—' }}</td>
         <td><strong>GHS {{ "{:,.2f}".format(a.balance_ghs) }}</strong></td>
         <td class="row-actions">
-{% if is_owner %}          <button class="btn btn-sm" type="button" onclick="toggleDrawer('tx-c-{{ a.id }}', 'custody', {{ a.id }})">+ Tx / Alert</button>{% endif %}
 {% if is_owner %}          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-c-{{ a.id }}', 'custody', {{ a.id }})">Edit</button>{% endif %}
-          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('hist-c-{{ a.id }}', 'custody', {{ a.id }})">History ({{ a.transactions|length }})</button>
+          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('hist-c-{{ a.id }}', 'custody', {{ a.id }})">Activity ({{ a.transactions|length }})</button>
           {% if is_owner %}<form method="post" style="display:inline" onsubmit="return confirm('Delete custody client?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_account"><input type="hidden" name="account_id" value="{{ a.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>{% endif %}
         </td>
       </tr>
-      {% if is_owner %}<tr id="tx-c-{{ a.id }}" data-drawer-group="custody-{{ a.id }}" class="collapse-card collapsed"><td colspan="4">
-        <form method="post" class="sub-drawer">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="tx"><input type="hidden" name="account_id" value="{{ a.id }}">
-          <div class="grid">
-            <div><label>Type</label><select name="tx_type"><option value="deposit">deposit (+)</option><option value="withdrawal">withdrawal (-)</option><option value="fee">fee (-)</option><option value="adjustment">adjustment (+/-)</option></select></div>
-            <div><label>Amount (GHS)</label><input type="number" step="0.01" name="amount_ghs" required></div>
-            <div><label>Date</label><input type="date" name="tx_date" value="{{ today }}"></div>
-            <div><label>Ref</label><input type="text" name="reference"></div>
-            <div><label>Deposit-To / Recipient Name</label><input type="text" name="recipient_name" placeholder="Person to deposit to"></div>
-            <div><label>Recipient Contact (Email)</label><input type="email" name="recipient_contact" placeholder="recipient@example.com"></div>
-            <div><label>Recipient Phone</label><input type="text" name="recipient_phone" placeholder="+233..."></div>
-            <div><label>Datestamp</label><input type="text" name="recipient_timestamp" value="{{ now_stamp }}"></div>
-            <div><label>Notes</label><input type="text" name="notes"></div>
-          </div>
-          <label style="display:inline-flex;align-items:center;gap:6px;margin-bottom:8px">
-            <input type="checkbox" name="cash_taken" value="1" style="width:auto;margin:0"> Cash taken / picked up by client or recipient
-          </label><br>
-          <button class="btn btn-sm" type="submit">Record &amp; Send Balance Alert</button>
-        </form>
-      </td></tr>{% endif %}
       {% if is_owner %}<tr id="edit-c-{{ a.id }}" data-drawer-group="custody-{{ a.id }}" class="collapse-card collapsed"><td colspan="4">
         <form method="post" class="sub-drawer">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="edit_account"><input type="hidden" name="account_id" value="{{ a.id }}">
           <div class="grid">
@@ -81,10 +61,30 @@
       </td></tr>{% endif %}
       <tr id="hist-c-{{ a.id }}" data-drawer-group="custody-{{ a.id }}" class="collapse-card collapsed"><td colspan="4">
         <div class="sub-drawer">
+          {% if is_owner %}
+          <form method="post" class="sub-drawer">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="tx"><input type="hidden" name="account_id" value="{{ a.id }}">
+            <div class="grid">
+              <div><label>Type</label><select name="tx_type"><option value="deposit">Deposit / Part Payment (+)</option><option value="withdrawal">Withdrawal / Funds Released (−)</option><option value="fee">Fee (−)</option><option value="adjustment">Adjustment (+/−)</option></select></div>
+              <div><label>Amount (GHS)</label><input type="number" step="0.01" name="amount_ghs" required></div>
+              <div><label>Date</label><input type="date" name="tx_date" value="{{ today }}"></div>
+              <div><label>Ref</label><input type="text" name="reference"></div>
+              <div><label>Deposit-To / Recipient Name</label><input type="text" name="recipient_name" placeholder="Person to deposit to"></div>
+              <div><label>Recipient Contact (Email)</label><input type="email" name="recipient_contact" placeholder="recipient@example.com"></div>
+              <div><label>Recipient Phone</label><input type="text" name="recipient_phone" placeholder="+233..."></div>
+              <div><label>Datestamp</label><input type="text" name="recipient_timestamp" value="{{ now_stamp }}"></div>
+              <div><label>Notes</label><input type="text" name="notes"></div>
+            </div>
+            <label style="display:inline-flex;align-items:center;gap:6px;margin-bottom:8px">
+              <input type="checkbox" name="cash_taken" value="1" style="width:auto;margin:0"> Cash taken / picked up by client or recipient
+            </label><br>
+            <button class="btn btn-sm" type="submit">Record &amp; Send Balance Alert</button>
+          </form>
+          {% endif %}
           {% for t in a.transactions %}
             <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);gap:8px;flex-wrap:wrap">
               <div>
-                <span>{{ t.tx_date }} | <strong>{{ t.tx_type }}</strong> {{ "%+.2f"|format(t.delta_ghs) }} | Bal: GHS {{ "{:,.2f}".format(t.balance_after_ghs) }} | Alert: <span class="badge">{{ t.alert_status }}</span></span>
+                <span>{{ t.tx_date }} | <strong>{{ {'deposit': 'Deposit / Payment', 'withdrawal': 'Funds Released', 'fee': 'Fee', 'adjustment': 'Adjustment'}.get(t.tx_type, t.tx_type) }}</strong> {{ "%+.2f"|format(t.delta_ghs) }} | Bal: GHS {{ "{:,.2f}".format(t.balance_after_ghs) }} | Alert: <span class="badge">{{ t.alert_status }}</span></span>
+                {% if t.reference or t.notes %}<div>{{ t.reference }}{% if t.reference and t.notes %} · {% endif %}{{ t.notes }}</div>{% endif %}
                 {% if t.recipient_name or t.recipient_phone or t.cash_taken %}
                   <div style="font-size:0.75rem;color:var(--muted);margin-top:2px">
                     To: {{ t.recipient_name or '—' }} ({{ t.recipient_phone or t.recipient_contact or '—' }}) @ {{ t.recipient_timestamp or '—' }}
@@ -92,8 +92,9 @@
                   </div>
                 {% endif %}
               </div>
-              {% if is_owner %}<form method="post" style="display:inline">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_tx"><input type="hidden" name="tx_id" value="{{ t.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>{% endif %}
+              {% if is_owner %}<form method="post" onsubmit="return confirm('Remove this activity and recalculate the balance?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_tx"><input type="hidden" name="tx_id" value="{{ t.id }}"><button class="btn btn-danger btn-sm" type="submit">Remove</button></form>{% endif %}
             </div>
+          {% else %}<p>No activity recorded.</p>
           {% endfor %}
         </div>
       </td></tr>

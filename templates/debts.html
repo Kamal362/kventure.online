@@ -61,7 +61,7 @@
         <td class="row-actions">
           {% if is_owner %}<form method="post" style="display:inline">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="remind"><input type="hidden" name="debt_id" value="{{ d.id }}"><input type="hidden" name="channel" value="both"><button class="btn btn-sec btn-sm" type="submit">🔔 Remind</button></form>{% endif %}
 {% if is_owner %}          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-d-{{ d.id }}', 'debt', {{ d.id }})">Edit</button>{% endif %}
-          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('rep-d-{{ d.id }}', 'debt', {{ d.id }})">Log ({{ d.repayments|length }})</button>
+          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('rep-d-{{ d.id }}', 'debt', {{ d.id }})">Activity ({{ d.repayments|length }})</button>
           {% if is_owner %}<form method="post" style="display:inline" onsubmit="return confirm('Delete debt?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete"><input type="hidden" name="debt_id" value="{{ d.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>{% endif %}
         </td>
       </tr>
@@ -82,14 +82,27 @@
       </td></tr>{% endif %}
       <tr id="rep-d-{{ d.id }}" data-drawer-group="debt-{{ d.id }}" class="collapse-card collapsed"><td colspan="6">
         <div class="sub-drawer">
-          {% if d.outstanding_ghs > 0 %}
-          {% if is_owner %}<form method="post" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="repay"><input type="hidden" name="debt_id" value="{{ d.id }}"><input type="number" step="0.01" name="amount_ghs" placeholder="Pay GHS" required style="width:120px;margin:0"><input type="text" name="reference" placeholder="Ref" style="width:120px;margin:0"><button class="btn btn-sm" type="submit">Record Repayment</button></form>{% endif %}
+          <p>Principal <strong>GHS {{ "{:,.2f}".format(d.principal_ghs) }}</strong>
+            · Paid <strong>GHS {{ "{:,.2f}".format(d.repaid_ghs) }}</strong>
+            · Outstanding <strong>GHS {{ "{:,.2f}".format(d.outstanding_ghs) }}</strong></p>
+          {% if is_owner %}
+          <form method="post" class="form-inline-bar">
+            {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+            <input type="hidden" name="debt_id" value="{{ d.id }}">
+            <label>Amount (GHS) <input type="number" name="amount_ghs" min="0.01" step="0.01" required></label>
+            <label>Reference <input type="text" name="reference" maxlength="120"></label>
+            {% if d.outstanding_ghs > 0 %}<button class="btn btn-sm" type="submit" name="action" value="repay">Record Payment</button>{% endif %}
+            <button class="btn btn-sec btn-sm" type="submit" name="action" value="advance">Record Additional Funds</button>
+          </form>
           {% endif %}
           {% for rp in d.repayments %}
             <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid var(--border);gap:8px;flex-wrap:wrap">
-              <span>GHS {{ "{:,.2f}".format(rp.amount_ghs) }} → Bal GHS {{ "{:,.2f}".format(rp.balance_after_ghs) }} ({{ rp.reference }})</span>
-              {% if is_owner %}<form method="post" style="display:inline">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_repayment"><input type="hidden" name="repayment_id" value="{{ rp.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>{% endif %}
+              <span>{{ rp.paid_at | ghana }} · <strong>{{ 'Additional funds' if rp.amount_ghs < 0 else 'Part payment' }}</strong>
+                GHS {{ "{:,.2f}".format(rp.amount_ghs | abs) }} · Balance GHS {{ "{:,.2f}".format(rp.balance_after_ghs) }}
+                {% if rp.reference %} · {{ rp.reference }}{% endif %}</span>
+              {% if is_owner %}<form method="post" onsubmit="return confirm('Remove this activity and recalculate the balance?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_repayment"><input type="hidden" name="repayment_id" value="{{ rp.id }}"><button class="btn btn-danger btn-sm" type="submit">Remove</button></form>{% endif %}
             </div>
+          {% else %}<p>No activity recorded.</p>
           {% endfor %}
         </div>
       </td></tr>
