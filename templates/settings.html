@@ -10,7 +10,7 @@
   <div class="section-body">
     <div class="grid">
       <div class="card"><div class="label">✉️ Email Provider</div><div class="val" style="font-size:1.1rem">{{ status.email.mode | upper }}</div><p style="font-size:0.78rem;color:var(--muted)">From: {{ status.email.from_address }}</p></div>
-      <div class="card"><div class="label">💬 Hubtel SMS</div><div class="val" style="font-size:1.1rem">{{ status.sms.mode | upper }}</div><p style="font-size:0.78rem;color:var(--muted)">Sender ID: {{ status.sms.sender_id }}</p></div>
+      <div class="card"><div class="label">💬 {{ status.sms.label }} SMS</div><div class="val" style="font-size:1.1rem">{{ status.sms.mode | upper }}</div><p style="font-size:0.78rem;color:var(--muted)">Sender ID: {{ status.sms.sender_id }}</p></div>
     </div>
   </div>
 </section>

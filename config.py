@@ -32,6 +32,10 @@ class Config:
     SMTP_USE_TLS = os.getenv("SMTP_USE_TLS", "true").lower() in {"1", "true", "yes"}
     SMTP_FROM_EMAIL = os.getenv("SMTP_FROM_EMAIL", "").strip() or SMTP_USER
 
+    # SMS: AkomaSMS takes precedence when configured.
+    AKOMASMS_API_KEY = os.getenv("AKOMASMS_API_KEY", "").strip()
+    AKOMASMS_SENDER_ID = os.getenv("AKOMASMS_SENDER_ID", "").strip()
+
     # SMS: Hubtel
     HUBTEL_CLIENT_ID = os.getenv("HUBTEL_CLIENT_ID", "").strip()
     HUBTEL_CLIENT_SECRET = os.getenv("HUBTEL_CLIENT_SECRET", "").strip()

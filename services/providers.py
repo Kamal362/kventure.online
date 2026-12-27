@@ -45,18 +45,32 @@ def get_integration_status():
     client_secret = _cfg("HUBTEL_CLIENT_SECRET")
     has_hubtel = bool(client_id and client_secret)
 
+    akoma_key = _cfg("AKOMASMS_API_KEY")
+    akoma_sender = _cfg("AKOMASMS_SENDER_ID")
+    sms = {
+        "provider": "hubtel",
+        "label": "Hubtel",
+        "configured": has_hubtel,
+        "mode": "live" if has_hubtel else "mock",
+        "sender_id": _cfg("HUBTEL_SENDER_ID", "KVentures"),
+    }
+    if akoma_key or akoma_sender:
+        configured = bool(akoma_key and akoma_sender)
+        sms = {
+            "provider": "akomasms",
+            "label": "AkomaSMS",
+            "configured": configured,
+            "mode": "live" if configured else "setup required",
+            "sender_id": akoma_sender,
+        }
+
     return {
         "email": {
             "configured": has_resend or has_smtp,
             "mode": email_mode,
             "from_address": _cfg("RESEND_FROM_EMAIL", "onboarding@resend.dev") if has_resend else (smtp_user or "mock"),
         },
-        "sms": {
-            "provider": "hubtel",
-            "configured": has_hubtel,
-            "mode": "live" if has_hubtel else "mock",
-            "sender_id": _cfg("HUBTEL_SENDER_ID", "KVentures"),
-        },
+        "sms": sms,
     }
 
 
@@ -127,9 +141,49 @@ def send_email_notice(to_email: str, subject: str, body: str, html_body: str = "
     return "mock_sent"
 
 
+def _send_akomasms(api_key: str, sender: str, phone: str, body: str) -> str:
+    if not api_key or not sender:
+        return "failed_akomasms_setup"
+    recipient = _normalize_gh_phone(phone)
+    if not recipient.isascii() or not recipient.isdigit() or not 8 <= len(recipient) <= 15:
+        return "failed_akomasms_invalid_phone"
+
+    try:
+        response = requests.post(
+            "https://akomasms.com/api/v1/sms/send",
+            headers={"x-api-key": api_key},
+            json={"sender": sender, "message": body, "recipients": [recipient]},
+            timeout=12,
+            allow_redirects=False,
+        )
+    except requests.exceptions.ProxyError:
+        return "failed_akomasms_proxy_check_allowlist"
+    except requests.exceptions.Timeout:
+        return "failed_akomasms_timeout_check_dashboard"
+    except requests.exceptions.RequestException:
+        return "failed_akomasms_connection"
+
+    if not 200 <= response.status_code < 300:
+        return f"failed_akomasms_http_{response.status_code}"
+    try:
+        result = response.json()
+    except ValueError:
+        return "failed_akomasms_unexpected_response"
+    if not isinstance(result, dict):
+        return "failed_akomasms_unexpected_response"
+    if result.get("success") is False or result.get("error") or result.get("errors"):
+        return "failed_akomasms_rejected"
+    return "sent_akomasms"
+
+
 def send_sms_notice(to_phone: str, body: str) -> str:
     if not to_phone:
         return "skipped_no_phone"
+
+    akoma_key = _cfg("AKOMASMS_API_KEY")
+    akoma_sender = _cfg("AKOMASMS_SENDER_ID")
+    if akoma_key or akoma_sender:
+        return _send_akomasms(akoma_key, akoma_sender, to_phone, body)
 
     client_id = _cfg("HUBTEL_CLIENT_ID")
     client_secret = _cfg("HUBTEL_CLIENT_SECRET")
