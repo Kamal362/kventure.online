@@ -1,0 +1,4 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Activate — K-Ventures</title><link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}"><link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}"><script src="{{ url_for('static', filename='theme.js') }}"></script></head>
+<body><div class="auth-wrap"><div class="card auth-card"><h2>Activate {{ invited_user.name }}</h2><form method="post">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<label>Password</label><input type="password" name="password" required minlength="6"><label>Confirm</label><input type="password" name="password_confirm" required minlength="6"><button class="btn" style="width:100%" type="submit">Activate</button></form></div></div></body></html>

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}K-Ventures{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='logo.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  <script src="{{ url_for('static', filename='theme.js') }}"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="backdrop" id="backdrop" onclick="toggleSidebar()"></div>
+<div class="shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-top">
+      <a class="brand" href="{{ url_for('overview') if current_user and current_user.role == 'owner' else url_for('attendance_page') }}">
+        <svg class="brand-logo" viewBox="0 0 36 36" width="30" height="30" aria-hidden="true">
+          <defs>
+            <linearGradient id="kvGoldNav" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#fde047"/>
+              <stop offset="100%" stop-color="#eab308"/>
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="32" height="32" rx="9" fill="#18181b" stroke="#facc15" stroke-width="1.5"/>
+          <path d="M10.5 10v16M10.5 18l8.5-8M14.5 17.2l5.2 8.8" fill="none" stroke="url(#kvGoldNav)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="25.5" cy="11.5" r="2.6" fill="#10b981"/>
+          <path d="M25.5 16.5V26" stroke="#facc15" stroke-width="2.4" stroke-linecap="round"/>
+        </svg>
+        <span class="brand-text">K-Ventures</span>
+      </a>
+      <button class="rail-toggle" type="button" onclick="toggleSidebarRail()" aria-label="Expand or collapse sidebar" title="Expand / collapse sidebar">◧</button>
+    </div>
+    <nav class="nav">
+      {% if current_user and current_user.role == 'owner' %}
+        <a href="{{ url_for('overview') }}" class="{{ 'active' if page == 'overview' }}" data-label="Overview">📊 <span class="nav-text">Overview</span></a>
+        <a href="{{ url_for('daily_close_page') }}" class="{{ 'active' if page == 'daily_close' }}" data-label="Daily Close">🧾 <span class="nav-text">Daily Close</span></a>
+        <a href="{{ url_for('transactions_page') }}" class="{{ 'active' if page == 'transactions' }}" data-label="Sub-Tx P&L">📈 <span class="nav-text">Sub-Tx P&amp;L</span></a>
+      {% endif %}
+      <a href="{{ url_for('attendance_page') }}" class="{{ 'active' if page == 'attendance' }}" data-label="Attendance">🕒 <span class="nav-text">Attendance</span></a>
+      {% if current_user and current_user.role == 'owner' %}
+        <a href="{{ url_for('employees_page') }}" class="{{ 'active' if page == 'employees' }}" data-label="Employees">👥 <span class="nav-text">Employees</span></a>
+        <a href="{{ url_for('payroll_page') }}" class="{{ 'active' if page == 'payroll' }}" data-label="Payroll">💵 <span class="nav-text">Payroll</span></a>
+        <a href="{{ url_for('debts_page') }}" class="{{ 'active' if page == 'debts' }}" data-label="Debts & Alerts">💳 <span class="nav-text">Debts &amp; Alerts</span></a>
+        <a href="{{ url_for('custody_page') }}" class="{{ 'active' if page == 'custody' }}" data-label="Custody">🏦 <span class="nav-text">Custody</span></a>
+        <a href="{{ url_for('settings_page') }}" class="{{ 'active' if page == 'settings' }}" data-label="Integrations">⚙️ <span class="nav-text">Integrations</span></a>
+        <a href="{{ url_for('audit_page') }}" class="{{ 'active' if page == 'audit' }}" data-label="Audit Log">🛡️ <span class="nav-text">Audit Log</span></a>
+      {% endif %}
+      <a href="{{ url_for('profile_page') }}" class="{{ 'active' if page == 'profile' }}" data-label="Profile">👤 <span class="nav-text">Profile</span></a>
+      <a href="{{ url_for('public_info') }}" data-label="Public Info">ℹ️ <span class="nav-text">Public Info</span></a>
+    </nav>
+    {% if current_user %}
+    <form method="post" action="{{ url_for('logout') }}">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+      <button class="btn btn-sec signout-btn" type="submit" title="Sign out ({{ current_user.name }})">
+        {% if current_user.avatar_path %}<img class="avatar-sm" src="{{ url_for('avatar_file', name=current_user.avatar_path.rsplit('/', 1)[-1]) }}" alt="">{% else %}🚪{% endif %}
+        <span class="nav-text">Sign out ({{ current_user.name }})</span>
+      </button>
+    </form>
+    {% endif %}
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="btn btn-sec mobile-btn" type="button" onclick="toggleSidebar()" aria-label="Toggle navigation">☰</button>
+        <h1>{% block heading %}{% endblock %}</h1>
+      </div>
+      <div class="topbar-actions">
+        <button class="btn btn-sec btn-sm" type="button" onclick="setAllSections(true)">▾ Collapse All</button>
+        <button class="btn btn-sec btn-sm" type="button" onclick="setAllSections(false)">▴ Expand All</button>
+        <button class="theme-toggle" type="button" onclick="toggleTheme()">☀️ Day</button>
+        <span class="badge">🇬🇭 GHS</span>
+      </div>
+    </header>
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+      {% for cat, msg in msgs %}
+        <div class="flash flash-{{ cat }}">{{ msg }}</div>
+      {% endfor %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+</body>
+</html>

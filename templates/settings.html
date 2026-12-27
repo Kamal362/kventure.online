@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Integrations — K-Ventures{% endblock %}
+{% block heading %}⚙️ Integrations &amp; Testing{% endblock %}
+{% block content %}
+<section class="card section-card" id="sec-int-status">
+  <button type="button" class="section-head" onclick="toggleSection('sec-int-status')">
+    <span class="section-title">🔌 Provider Status</span>
+    <span class="section-meta"><span class="collapse-chevron">▾</span></span>
+  </button>
+  <div class="section-body">
+    <div class="grid">
+      <div class="card"><div class="label">✉️ Email Provider</div><div class="val" style="font-size:1.1rem">{{ status.email.mode | upper }}</div><p style="font-size:0.78rem;color:var(--muted)">From: {{ status.email.from_address }}</p></div>
+      <div class="card"><div class="label">💬 Hubtel SMS</div><div class="val" style="font-size:1.1rem">{{ status.sms.mode | upper }}</div><p style="font-size:0.78rem;color:var(--muted)">Sender ID: {{ status.sms.sender_id }}</p></div>
+    </div>
+  </div>
+</section>
+<section class="card section-card" id="sec-int-email">
+  <button type="button" class="section-head" onclick="toggleSection('sec-int-email')">
+    <span class="section-title">✉️ Test Email Delivery</span>
+    <span class="section-meta"><span class="collapse-chevron">▾</span></span>
+  </button>
+  <div class="section-body">
+    <form method="post" class="form-inline-bar">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="test_email"><input type="email" name="test_email" value="{{ current_user.email }}" required><button class="btn" type="submit">Send Test Email</button></form>
+  </div>
+</section>
+<section class="card section-card" id="sec-int-sms">
+  <button type="button" class="section-head" onclick="toggleSection('sec-int-sms')">
+    <span class="section-title">💬 Test SMS Delivery</span>
+    <span class="section-meta"><span class="collapse-chevron">▾</span></span>
+  </button>
+  <div class="section-body">
+    <form method="post" class="form-inline-bar">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="test_sms"><input type="text" name="test_phone" value="{{ current_user.phone }}" required><button class="btn btn-sec" type="submit">Send Test SMS</button></form>
+  </div>
+</section>
+{% endblock %}

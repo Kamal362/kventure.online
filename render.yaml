@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: k-ventures-python
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 wsgi:app
+    healthCheckPath: /health
+    disk:
+      name: k-ventures-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        value: sqlite:////var/data/kventures.db
+      - key: AVATAR_DIR
+        value: /var/data/avatars
+      - key: BASE_URL
+        value: https://www.kventures.online

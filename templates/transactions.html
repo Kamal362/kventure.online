@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Transactions — K-Ventures{% endblock %}
+{% block heading %}📈 Subsequent Transactions &amp; P&amp;L{% endblock %}
+{% block content %}
+<section class="card section-card" id="sec-tx-kpis">
+  <button type="button" class="section-head" onclick="toggleSection('sec-tx-kpis')">
+    <span class="section-title">💹 P&amp;L Summary</span>
+    <span class="section-meta"><span class="collapse-chevron">▾</span></span>
+  </button>
+  <div class="section-body">
+    <div class="grid">
+      <div class="card"><div class="label">Profit</div><div class="val pos">+GHS {{ "{:,.2f}".format(stats.profit_ghs) }}</div></div>
+      <div class="card"><div class="label">Loss</div><div class="val neg">-GHS {{ "{:,.2f}".format(stats.loss_ghs) }}</div></div>
+      <div class="card card-accent"><div class="label">Net P&amp;L</div><div class="val">GHS {{ "{:+,.2f}".format(stats.net_pnl_ghs) }}</div></div>
+    </div>
+  </div>
+</section>
+<section class="card section-card" id="sec-tx-form">
+  <button type="button" class="section-head" onclick="toggleSection('sec-tx-form')">
+    <span class="section-title">➕ Log Transaction</span>
+    <span class="section-meta"><span class="collapse-chevron">▾</span></span>
+  </button>
+  <div class="section-body">
+    <form method="post" class="grid">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="add">
+      <div><label>Date</label><input type="date" name="tx_date" value="{{ today }}" required></div>
+      <div><label>Type</label><select name="tx_type"><option value="commission">commission</option><option value="fee">fee</option><option value="expense">expense</option><option value="adjustment">adjustment</option><option value="transfer">transfer</option></select></div>
+      <div><label>Pool</label><select name="money_pool"><option value="active">active</option><option value="reserve">reserve</option></select></div>
+      <div><label>Amount (GHS)</label><input type="number" step="0.01" name="amount_ghs" required></div>
+      <div><label>Counterparty</label><input type="text" name="counterparty"></div>
+      <div><label>Ref</label><input type="text" name="reference"></div>
+      <div><label>Notes</label><input type="text" name="notes"></div>
+      <div style="display:flex;align-items:flex-end;padding-bottom:8px"><button class="btn" style="width:100%" type="submit">Log Tx</button></div>
+    </form>
+  </div>
+</section>
+<section class="card section-card" id="sec-tx-ledger">
+  <button type="button" class="section-head" onclick="toggleSection('sec-tx-ledger')">
+    <span class="section-title">📒 Ledger</span>
+    <span class="section-meta"><span class="badge">{{ txs|length }}</span><span class="collapse-chevron">▾</span></span>
+  </button>
+  <div class="section-body table-wrap table-scroll">
+    <table><thead><tr><th>Date</th><th>Type</th><th>Pool</th><th>Amount</th><th>Counterparty</th><th>Ref</th><th>Actions</th></tr></thead><tbody>
+      {% for t in txs %}
+      <tr>
+        <td>{{ t.tx_date }}</td><td>{{ t.tx_type }}</td><td><span class="badge badge-pool">{{ t.money_pool }}</span></td>
+        <td class="{{ 'pos' if t.amount_ghs > 0 else ('neg' if t.amount_ghs < 0 else '') }}">GHS {{ "{:+,.2f}".format(t.amount_ghs) }}</td>
+        <td>{{ t.counterparty }}</td><td>{{ t.reference }}</td>
+        <td class="row-actions">
+          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-tx-{{ t.id }}', 'tx', {{ t.id }})">Edit</button>
+          <form method="post" style="display:inline" onsubmit="return confirm('Delete tx?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete"><input type="hidden" name="tx_id" value="{{ t.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>
+        </td>
+      </tr>
+      <tr id="edit-tx-{{ t.id }}" data-drawer-group="tx-{{ t.id }}" class="collapse-card collapsed"><td colspan="7">
+        <form method="post" class="sub-drawer">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="edit"><input type="hidden" name="tx_id" value="{{ t.id }}">
+          <div class="grid">
+            <div><label>Date</label><input type="date" name="tx_date" value="{{ t.tx_date }}"></div>
+            <div><label>Type</label><input type="text" name="tx_type" value="{{ t.tx_type }}"></div>
+            <div><label>Pool</label><select name="money_pool"><option value="active" {{ 'selected' if t.money_pool=='active' }}>active</option><option value="reserve" {{ 'selected' if t.money_pool=='reserve' }}>reserve</option></select></div>
+            <div><label>Amount</label><input type="number" step="0.01" name="amount_ghs" value="{{ t.amount_ghs }}"></div>
+            <div><label>Counterparty</label><input type="text" name="counterparty" value="{{ t.counterparty }}"></div>
+            <div><label>Ref</label><input type="text" name="reference" value="{{ t.reference }}"></div>
+            <div><label>Notes</label><input type="text" name="notes" value="{{ t.notes }}"></div>
+          </div>
+          <button class="btn btn-sm" type="submit">Save</button>
+        </form>
+      </td></tr>
+      {% endfor %}
+    </tbody></table>
+  </div>
+</section>
+{% endblock %}

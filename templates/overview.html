@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Overview — K-Ventures{% endblock %}
+{% block heading %}📊 Overview &amp; Analytics{% endblock %}
+{% block content %}
+<section class="card section-card" id="sec-overview-kpis">
+  <button type="button" class="section-head" onclick="toggleSection('sec-overview-kpis')">
+    <span class="section-title">📌 Key Balances &amp; P&amp;L</span>
+    <span class="section-meta"><span class="badge">{{ latest.close_date if latest else 'No Close' }}</span><span class="collapse-chevron">▾</span></span>
+  </button>
+  <div class="section-body">
+    <div class="grid">
+      <div class="card"><div class="label">💵 Physical Cash</div><div class="val">GHS {{ "{:,.2f}".format(latest.physical_cash if latest else 0) }}</div></div>
+      <div class="card"><div class="label">📱 Digital Wallets</div><div class="val">GHS {{ "{:,.2f}".format(latest.wallet_total if latest else 0) }}</div></div>
+      <div class="card"><div class="label">🏦 Client Custody</div><div class="val">GHS {{ "{:,.2f}".format(custody_total) }}</div></div>
+      <div class="card card-accent"><div class="label">⚡ Operating Result</div><div class="val">GHS {{ "{:+,.2f}".format(latest.operating_result if latest else 0) }}</div></div>
+    </div>
+    <div class="grid">
+      <div class="card"><div class="label">📈 Subsequent Profit</div><div class="val pos">+GHS {{ "{:,.2f}".format(tx_stats.profit_ghs) }}</div></div>
+      <div class="card"><div class="label">📉 Subsequent Loss</div><div class="val neg">-GHS {{ "{:,.2f}".format(tx_stats.loss_ghs) }}</div></div>
+      <div class="card"><div class="label">⏰ Due/Overdue Debts</div><div class="val">{{ due_debts_count }}</div></div>
+      <div class="card"><div class="label">🕒 Open Shifts</div><div class="val">{{ open_shifts }}</div></div>
+    </div>
+  </div>
+</section>
+<section class="card section-card" id="sec-overview-chart">
+  <button type="button" class="section-head" onclick="toggleSection('sec-overview-chart')">
+    <span class="section-title">📈 30-Day Equity &amp; Result Trend</span>
+    <span class="section-meta"><span class="collapse-chevron">▾</span></span>
+  </button>
+  <div class="section-body"><div class="chart-box"><canvas id="trendChart"></canvas></div></div>
+</section>
+<section class="card section-card" id="sec-overview-snapshot">
+  <button type="button" class="section-head" onclick="toggleSection('sec-overview-snapshot')">
+    <span class="section-title">📋 Operations Snapshot</span>
+    <span class="section-meta"><span class="badge">{{ summary_rows|length }} modules</span><span class="collapse-chevron">▾</span></span>
+  </button>
+  <div class="section-body">
+    <div class="table-wrap table-scroll" style="max-height:260px">
+      <table><thead><tr><th>Module</th><th>Item</th><th>Metric</th><th>Status</th></tr></thead><tbody>
+        {% for r in summary_rows %}
+        <tr><td><strong>{{ r.category }}</strong></td><td>{{ r.item }}</td><td>{{ r.metric }}</td><td><span class="badge">{{ r.status }}</span></td></tr>
+        {% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+</section>
+<section class="card section-card" id="sec-overview-audit">
+  <button type="button" class="section-head" onclick="toggleSection('sec-overview-audit')">
+    <span class="section-title">🕒 Recent Audit Activity</span>
+    <span class="section-meta"><span class="badge">{{ recent_logs|length }}</span><span class="collapse-chevron">▾</span></span>
+  </button>
+  <div class="section-body">
+    <div class="table-wrap table-scroll" style="max-height:320px">
+      <table><thead><tr><th>Time</th><th>User</th><th>Action</th><th>Details</th></tr></thead><tbody>
+        {% for l in recent_logs %}<tr><td>{{ l.created_at | ghana }}</td><td>{{ l.user.name if l.user else 'System' }}</td><td><span class="badge">{{ l.action }}</span></td><td>{{ l.details }}</td></tr>{% endfor %}
+      </tbody></table>
+    </div>
+  </div>
+</section>
+<script>
+new Chart(document.getElementById("trendChart"), {
+  type: "line",
+  data: { labels: {{ trend.labels | tojson }}, datasets: [
+    { label: "Equity", data: {{ trend.equity | tojson }}, borderColor: "#eab308" },
+    { label: "Result", data: {{ trend.profit | tojson }}, borderColor: "#10b981" },
+    { label: "Sub P&L", data: {{ trend.sub_pnl | tojson }}, borderColor: "#60a5fa" }
+  ]},
+  options: { responsive: true, maintainAspectRatio: false }
+});
+</script>
+{% endblock %}

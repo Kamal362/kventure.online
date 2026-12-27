@@ -1,0 +1,13 @@
+.env
+.env.*
+.env_twilio
+!.env.example
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.venv/
+instance/
+uploads/
+static/uploads/
+*.db
+*.sqlite*

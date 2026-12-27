@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Debts &amp; Reminders — K-Ventures{% endblock %}
+{% block heading %}💳 Debts, Contacts &amp; Due Reminders{% endblock %}
+{% block content %}
+<section class="card section-card" id="sec-debts-kpis">
+  <button type="button" class="section-head" onclick="toggleSection('sec-debts-kpis')">
+    <span class="section-title">💰 Debt Totals</span>
+    <span class="section-meta"><span class="collapse-chevron">▾</span></span>
+  </button>
+  <div class="section-body">
+    <div class="grid">
+      <div class="card"><div class="label">Active Debt</div><div class="val">GHS {{ "{:,.2f}".format(active_total) }}</div></div>
+      <div class="card"><div class="label">Reserve Debt</div><div class="val">GHS {{ "{:,.2f}".format(reserve_total) }}</div></div>
+      <div class="card card-accent"><div class="label">Due / Overdue Today</div><div class="val">{{ due_count }}</div></div>
+    </div>
+  </div>
+</section>
+<section class="card section-card" id="sec-debts-reminders">
+  <button type="button" class="section-head" onclick="toggleSection('sec-debts-reminders')">
+    <span class="section-title">⏰ Batch Due Reminders</span>
+    <span class="section-meta"><span class="badge">{{ today }}</span><span class="collapse-chevron">▾</span></span>
+  </button>
+  <div class="section-body" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+    <span style="font-size:0.88rem;color:var(--muted)">Today: <strong>{{ today }}</strong></span>
+    <form method="post">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="remind_due"><button class="btn" type="submit">⏰ Send Due/Overdue Reminders ({{ due_count }})</button></form>
+  </div>
+</section>
+<section class="card section-card" id="sec-debts-form">
+  <button type="button" class="section-head" onclick="toggleSection('sec-debts-form')">
+    <span class="section-title">➕ Add Debt Record</span>
+    <span class="section-meta"><span class="collapse-chevron">▾</span></span>
+  </button>
+  <div class="section-body">
+    <form method="post" class="grid">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="add">
+      <div><label>Counterparty</label><input type="text" name="counterparty" required></div>
+      <div><label>Contact Email</label><input type="email" name="contact_email" placeholder="debtor@example.com"></div>
+      <div><label>Contact Phone</label><input type="text" name="contact_phone" placeholder="+233..."></div>
+      <div><label>Payment Due Date</label><input type="date" name="due_date" value="{{ today }}"></div>
+      <div><label>Direction</label><select name="direction"><option value="receivable">receivable</option><option value="payable">payable</option></select></div>
+      <div><label>Pool</label><select name="money_pool"><option value="active">active</option><option value="reserve">reserve</option></select></div>
+      <div><label>Principal (GHS)</label><input type="number" step="0.01" name="principal_ghs" required></div>
+      <div><label>Notes</label><input type="text" name="notes"></div>
+      <div style="display:flex;align-items:flex-end;padding-bottom:8px"><button class="btn" style="width:100%" type="submit">Save Debt</button></div>
+    </form>
+  </div>
+</section>
+<section class="card section-card" id="sec-debts-table">
+  <button type="button" class="section-head" onclick="toggleSection('sec-debts-table')">
+    <span class="section-title">📋 Active &amp; Historical Debts</span>
+    <span class="section-meta"><span class="badge">{{ debts|length }}</span><span class="collapse-chevron">▾</span></span>
+  </button>
+  <div class="section-body table-wrap table-scroll">
+    <table><thead><tr><th>Debtor</th><th>Contact</th><th>Due Date</th><th>Balance</th><th>Reminder Status</th><th>Actions</th></tr></thead><tbody>
+      {% for d in debts %}
+      <tr>
+        <td><strong>{{ d.counterparty }}</strong><br><span class="badge badge-pool">{{ d.money_pool }}</span> {{ d.direction }}</td>
+        <td style="font-size:0.78rem">{{ d.contact_email or '—' }}<br>{{ d.contact_phone or '—' }}</td>
+        <td><span class="badge {{ 'badge-err' if d.due_date and d.due_date <= today and d.outstanding_ghs > 0 }}">{{ d.due_date or '—' }}</span></td>
+        <td><strong>GHS {{ "{:,.2f}".format(d.outstanding_ghs) }}</strong></td>
+        <td style="font-size:0.76rem">{{ d.last_reminder_status }}</td>
+        <td class="row-actions">
+          <form method="post" style="display:inline">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="remind"><input type="hidden" name="debt_id" value="{{ d.id }}"><input type="hidden" name="channel" value="both"><button class="btn btn-sec btn-sm" type="submit">🔔 Remind</button></form>
+          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-d-{{ d.id }}', 'debt', {{ d.id }})">Edit</button>
+          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('rep-d-{{ d.id }}', 'debt', {{ d.id }})">Log ({{ d.repayments|length }})</button>
+          <form method="post" style="display:inline" onsubmit="return confirm('Delete debt?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete"><input type="hidden" name="debt_id" value="{{ d.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>
+        </td>
+      </tr>
+      <tr id="edit-d-{{ d.id }}" data-drawer-group="debt-{{ d.id }}" class="collapse-card collapsed"><td colspan="6">
+        <form method="post" class="sub-drawer">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="edit"><input type="hidden" name="debt_id" value="{{ d.id }}">
+          <div class="grid">
+            <div><label>Counterparty</label><input type="text" name="counterparty" value="{{ d.counterparty }}"></div>
+            <div><label>Email</label><input type="email" name="contact_email" value="{{ d.contact_email }}"></div>
+            <div><label>Phone</label><input type="text" name="contact_phone" value="{{ d.contact_phone }}"></div>
+            <div><label>Due Date</label><input type="date" name="due_date" value="{{ d.due_date }}"></div>
+            <div><label>Direction</label><select name="direction"><option value="receivable" {{ 'selected' if d.direction=='receivable' }}>receivable</option><option value="payable" {{ 'selected' if d.direction=='payable' }}>payable</option></select></div>
+            <div><label>Pool</label><select name="money_pool"><option value="active" {{ 'selected' if d.money_pool=='active' }}>active</option><option value="reserve" {{ 'selected' if d.money_pool=='reserve' }}>reserve</option></select></div>
+            <div><label>Principal</label><input type="number" step="0.01" name="principal_ghs" value="{{ d.principal_ghs }}"></div>
+            <div><label>Notes</label><input type="text" name="notes" value="{{ d.notes }}"></div>
+          </div>
+          <button class="btn btn-sm" type="submit">Save Edit</button>
+        </form>
+      </td></tr>
+      <tr id="rep-d-{{ d.id }}" data-drawer-group="debt-{{ d.id }}" class="collapse-card collapsed"><td colspan="6">
+        <div class="sub-drawer">
+          {% if d.outstanding_ghs > 0 %}
+          <form method="post" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="repay"><input type="hidden" name="debt_id" value="{{ d.id }}"><input type="number" step="0.01" name="amount_ghs" placeholder="Pay GHS" required style="width:120px;margin:0"><input type="text" name="reference" placeholder="Ref" style="width:120px;margin:0"><button class="btn btn-sm" type="submit">Record Repayment</button></form>
+          {% endif %}
+          {% for rp in d.repayments %}
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid var(--border);gap:8px;flex-wrap:wrap">
+              <span>GHS {{ "{:,.2f}".format(rp.amount_ghs) }} → Bal GHS {{ "{:,.2f}".format(rp.balance_after_ghs) }} ({{ rp.reference }})</span>
+              <form method="post" style="display:inline">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_repayment"><input type="hidden" name="repayment_id" value="{{ rp.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>
+            </div>
+          {% endfor %}
+        </div>
+      </td></tr>
+      {% endfor %}
+    </tbody></table>
+  </div>
+</section>
+{% endblock %}

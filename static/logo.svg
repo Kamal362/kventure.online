@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" width="36" height="36" role="img" aria-label="K-Ventures logo">
+  <defs>
+    <linearGradient id="kvGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="100%" stop-color="#eab308"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="32" height="32" rx="9" fill="#18181b" stroke="#facc15" stroke-width="1.5"/>
+  <path d="M10.5 10v16M10.5 18l8.5-8M14.5 17.2l5.2 8.8" fill="none" stroke="url(#kvGold)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="25.5" cy="11.5" r="2.6" fill="#10b981"/>
+  <path d="M25.5 16.5V26" stroke="#facc15" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

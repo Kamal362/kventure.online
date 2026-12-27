@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Documents — K-Ventures{% endblock %}
+{% block heading %}Documents &amp; Integrations{% endblock %}
+{% block content %}
+<div class="grid">
+  <div class="card"><div class="label">Storage / Drive</div><div class="val" style="font-size:1.1rem">{{ status.google_drive.mode | upper }}</div><p style="font-size:0.8rem;color:var(--muted)">Folder: {{ status.google_drive.folder_id or 'Local uploads/' }}</p></div>
+  <div class="card"><div class="label">Email Provider</div><div class="val" style="font-size:1.1rem">{{ status.email.mode | upper }}</div><p style="font-size:0.8rem;color:var(--muted)">Resend or SMTP via .env</p></div>
+  <div class="card"><div class="label">Twilio (SMS)</div><div class="val" style="font-size:1.1rem">{{ status.twilio.mode | upper }}</div></div>
+</div>
+<div class="card">
+  <h3 style="margin-bottom:10px">Test Email Delivery</h3>
+  <form method="post" style="display:flex;gap:10px;flex-wrap:wrap">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+    <input type="hidden" name="action" value="test_email">
+    <input type="email" name="test_email" value="{{ current_user.email }}" placeholder="recipient@example.com" required style="margin:0;flex:1;min-width:220px">
+    <button class="btn" type="submit">Send Test Email</button>
+  </form>
+</div>
+<div class="card">
+  <h3 style="margin-bottom:10px">Configure Google Drive Folder ID</h3>
+  <form method="post" style="display:flex;gap:10px">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+    <input type="hidden" name="action" value="folder">
+    <input type="text" name="folder_id" value="{{ status.google_drive.folder_id }}" placeholder="Existing Google Drive Folder ID" style="margin:0">
+    <button class="btn btn-sec" type="submit">Save Folder</button>
+  </form>
+</div>
+<div class="card">
+  <h3 style="margin-bottom:10px">Upload Document</h3>
+  <form method="post" enctype="multipart/form-data" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+    <input type="hidden" name="action" value="upload">
+    <input type="file" name="file" style="margin:0;flex:1;min-width:220px">
+    <input type="text" name="filename" placeholder="Or enter filename (optional)" style="margin:0;flex:1;min-width:180px">
+    <button class="btn" type="submit">Upload</button>
+  </form>
+</div>
+<div class="card table-wrap">
+  <table>
+    <thead><tr><th>Filename</th><th>Storage ID</th><th>Mode</th><th>Uploaded</th><th>Download</th></tr></thead>
+    <tbody>
+      {% for doc in docs %}
+      <tr>
+        <td>{{ doc.filename }}</td>
+        <td>{{ doc.drive_file_id }}</td>
+        <td>{{ doc.provider_mode }}</td>
+        <td>{{ doc.uploaded_at | ghana }}</td>
+        <td>
+          {% if doc.stored_filename %}<a class="btn btn-sec" href="{{ url_for('download_document', doc_id=doc.id) }}">Download</a>
+          {% else %}—{% endif %}
+        </td>
+      </tr>
+      {% else %}<tr><td colspan="5" style="color:var(--muted)">No documents uploaded yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Client Custody — K-Ventures{% endblock %}
+{% block heading %}🏦 Client Custody &amp; Automatic Balance Alerts{% endblock %}
+{% block content %}
+<section class="card section-card" id="sec-custody-kpis">
+  <button type="button" class="section-head" onclick="toggleSection('sec-custody-kpis')">
+    <span class="section-title">🏦 Custody Totals</span>
+    <span class="section-meta"><span class="collapse-chevron">▾</span></span>
+  </button>
+  <div class="section-body">
+    <div class="grid">
+      <div class="card card-accent"><div class="label">Total Client Funds Held</div><div class="val">GHS {{ "{:,.2f}".format(total_custody) }}</div></div>
+      <div class="card"><div class="label">Clients</div><div class="val">{{ accounts|length }}</div></div>
+    </div>
+  </div>
+</section>
+<section class="card section-card" id="sec-custody-add">
+  <button type="button" class="section-head" onclick="toggleSection('sec-custody-add')">
+    <span class="section-title">➕ Add Custody Client</span>
+    <span class="section-meta"><span class="collapse-chevron">▾</span></span>
+  </button>
+  <div class="section-body">
+    <form method="post" class="grid">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="add_account">
+      <div><label>Client Name</label><input type="text" name="client_name" required></div>
+      <div><label>Email (for alerts)</label><input type="email" name="email"></div>
+      <div><label>Phone (for SMS alerts)</label><input type="text" name="phone"></div>
+      <div><label>Opening Deposit (GHS)</label><input type="number" step="0.01" name="opening_balance" value="0"></div>
+      <div><label>Notes</label><input type="text" name="notes"></div>
+      <div style="display:flex;align-items:flex-end;padding-bottom:8px"><button class="btn" style="width:100%" type="submit">Add Client</button></div>
+    </form>
+  </div>
+</section>
+<section class="card section-card" id="sec-custody-accounts">
+  <button type="button" class="section-head" onclick="toggleSection('sec-custody-accounts')">
+    <span class="section-title">👥 Client Accounts</span>
+    <span class="section-meta"><span class="badge">{{ accounts|length }}</span><span class="collapse-chevron">▾</span></span>
+  </button>
+  <div class="section-body table-wrap table-scroll">
+    <table><thead><tr><th>Client</th><th>Contact</th><th>Balance</th><th>Actions</th></tr></thead><tbody>
+      {% for a in accounts %}
+      <tr>
+        <td><strong>{{ a.client_name }}</strong></td>
+        <td style="font-size:0.78rem">{{ a.email or '—' }}<br>{{ a.phone or '—' }}</td>
+        <td><strong>GHS {{ "{:,.2f}".format(a.balance_ghs) }}</strong></td>
+        <td class="row-actions">
+          <button class="btn btn-sm" type="button" onclick="toggleDrawer('tx-c-{{ a.id }}', 'custody', {{ a.id }})">+ Tx / Alert</button>
+          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-c-{{ a.id }}', 'custody', {{ a.id }})">Edit</button>
+          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('hist-c-{{ a.id }}', 'custody', {{ a.id }})">History ({{ a.transactions|length }})</button>
+          <form method="post" style="display:inline" onsubmit="return confirm('Delete custody client?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_account"><input type="hidden" name="account_id" value="{{ a.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>
+        </td>
+      </tr>
+      <tr id="tx-c-{{ a.id }}" data-drawer-group="custody-{{ a.id }}" class="collapse-card collapsed"><td colspan="4">
+        <form method="post" class="sub-drawer">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="tx"><input type="hidden" name="account_id" value="{{ a.id }}">
+          <div class="grid">
+            <div><label>Type</label><select name="tx_type"><option value="deposit">deposit (+)</option><option value="withdrawal">withdrawal (-)</option><option value="fee">fee (-)</option><option value="adjustment">adjustment (+/-)</option></select></div>
+            <div><label>Amount (GHS)</label><input type="number" step="0.01" name="amount_ghs" required></div>
+            <div><label>Date</label><input type="date" name="tx_date" value="{{ today }}"></div>
+            <div><label>Ref</label><input type="text" name="reference"></div>
+            <div><label>Deposit-To / Recipient Name</label><input type="text" name="recipient_name" placeholder="Person to deposit to"></div>
+            <div><label>Recipient Contact (Email)</label><input type="email" name="recipient_contact" placeholder="recipient@example.com"></div>
+            <div><label>Recipient Phone</label><input type="text" name="recipient_phone" placeholder="+233..."></div>
+            <div><label>Datestamp</label><input type="text" name="recipient_timestamp" value="{{ now_stamp }}"></div>
+            <div><label>Notes</label><input type="text" name="notes"></div>
+          </div>
+          <label style="display:inline-flex;align-items:center;gap:6px;margin-bottom:8px">
+            <input type="checkbox" name="cash_taken" value="1" style="width:auto;margin:0"> Cash taken / picked up by client or recipient
+          </label><br>
+          <button class="btn btn-sm" type="submit">Record &amp; Send Balance Alert</button>
+        </form>
+      </td></tr>
+      <tr id="edit-c-{{ a.id }}" data-drawer-group="custody-{{ a.id }}" class="collapse-card collapsed"><td colspan="4">
+        <form method="post" class="sub-drawer">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="edit_account"><input type="hidden" name="account_id" value="{{ a.id }}">
+          <div class="grid">
+            <div><label>Name</label><input type="text" name="client_name" value="{{ a.client_name }}"></div>
+            <div><label>Email</label><input type="email" name="email" value="{{ a.email }}"></div>
+            <div><label>Phone</label><input type="text" name="phone" value="{{ a.phone }}"></div>
+            <div><label>Notes</label><input type="text" name="notes" value="{{ a.notes }}"></div>
+          </div>
+          <button class="btn btn-sm" type="submit">Save Client</button>
+        </form>
+      </td></tr>
+      <tr id="hist-c-{{ a.id }}" data-drawer-group="custody-{{ a.id }}" class="collapse-card collapsed"><td colspan="4">
+        <div class="sub-drawer">
+          {% for t in a.transactions %}
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);gap:8px;flex-wrap:wrap">
+              <div>
+                <span>{{ t.tx_date }} | <strong>{{ t.tx_type }}</strong> {{ "%+.2f"|format(t.delta_ghs) }} | Bal: GHS {{ "{:,.2f}".format(t.balance_after_ghs) }} | Alert: <span class="badge">{{ t.alert_status }}</span></span>
+                {% if t.recipient_name or t.recipient_phone or t.cash_taken %}
+                  <div style="font-size:0.75rem;color:var(--muted);margin-top:2px">
+                    To: {{ t.recipient_name or '—' }} ({{ t.recipient_phone or t.recipient_contact or '—' }}) @ {{ t.recipient_timestamp or '—' }}
+                    {% if t.cash_taken %}<span class="badge badge-err">Cash Taken ({{ t.cash_taken_at }})</span>{% endif %}
+                  </div>
+                {% endif %}
+              </div>
+              <form method="post" style="display:inline">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_tx"><input type="hidden" name="tx_id" value="{{ t.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>
+            </div>
+          {% endfor %}
+        </div>
+      </td></tr>
+      {% endfor %}
+    </tbody></table>
+  </div>
+</section>
+{% endblock %}

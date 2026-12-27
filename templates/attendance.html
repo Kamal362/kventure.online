@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Attendance — K-Ventures{% endblock %}
+{% block heading %}🕒 Attendance{% endblock %}
+{% block content %}
+<section class="card section-card" id="sec-att-shift">
+  <button type="button" class="section-head" onclick="toggleSection('sec-att-shift')">
+    <span class="section-title">⏱️ Shift Controls</span>
+    <span class="section-meta"><span class="badge {{ 'badge-ok' if has_open else '' }}">{{ 'Open Shift' if has_open else 'Off Duty' }}</span><span class="collapse-chevron">▾</span></span>
+  </button>
+  <div class="section-body" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    {% if not has_open %}
+    <form method="post">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="clock_in"><button class="btn" type="submit">▶️ Clock In</button></form>
+    {% else %}
+    <form method="post">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="clock_out"><button class="btn btn-danger" type="submit">⏹️ Clock Out</button></form>
+    {% endif %}
+  </div>
+</section>
+<section class="card section-card" id="sec-att-logs">
+  <button type="button" class="section-head" onclick="toggleSection('sec-att-logs')">
+    <span class="section-title">📋 Attendance Logs</span>
+    <span class="section-meta"><span class="badge">{{ records|length }}</span><span class="collapse-chevron">▾</span></span>
+  </button>
+  <div class="section-body table-wrap table-scroll">
+    <table><thead><tr><th>Employee</th><th>Clock In</th><th>Clock Out</th><th>Notes</th><th>Actions</th></tr></thead><tbody>
+      {% for r in records %}
+      <tr>
+        <td>{{ r.user.name if r.user else '' }}</td><td>{{ r.clock_in_at | ghana }}</td><td>{{ r.clock_out_at | ghana }}</td><td>{{ r.notes }}</td>
+        {% if current_user.role == 'owner' %}
+        <td class="row-actions">
+          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-att-{{ r.id }}', 'att', {{ r.id }})">Edit</button>
+          <form method="post" style="display:inline" onsubmit="return confirm('Delete shift?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_record"><input type="hidden" name="att_id" value="{{ r.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>
+        </td>
+        {% else %}<td>—</td>{% endif %}
+      </tr>
+      {% if current_user.role == 'owner' %}
+      <tr id="edit-att-{{ r.id }}" data-drawer-group="att-{{ r.id }}" class="collapse-card collapsed"><td colspan="5">
+        <form method="post" class="sub-drawer">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="edit_record"><input type="hidden" name="att_id" value="{{ r.id }}">
+          <label>Notes</label><input type="text" name="notes" value="{{ r.notes }}">
+          {% if not r.clock_out_at %}<label><input type="checkbox" name="close_now" value="1" style="width:auto"> Close open shift now</label>{% endif %}
+          <button class="btn btn-sm" type="submit">Save</button>
+        </form>
+      </td></tr>
+      {% endif %}
+      {% endfor %}
+    </tbody></table>
+  </div>
+</section>
+{% endblock %}
