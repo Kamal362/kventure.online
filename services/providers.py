@@ -217,19 +217,32 @@ def send_sms_notice(to_phone: str, body: str) -> str:
         return f"failed_hubtel_exc: {exc}"
 
 
-def send_debt_reminder(debt, channel: str = "both") -> str:
-    due_txt = debt.due_date or "not set"
-    msg = (
-        f"K-Ventures Payment Reminder\n"
-        f"Hello {debt.counterparty}, your balance is GHS {debt.outstanding_ghs:,.2f} "
-        f"({debt.direction}). Scheduled due date: {due_txt}."
-    )
+def _send_debt_notice(debt, subject, message, channel="both"):
     parts = []
     if channel in {"email", "both"} and debt.contact_email:
-        parts.append("email:" + send_email_notice(debt.contact_email, f"K-Ventures Payment Reminder — Due {due_txt}", msg))
+        parts.append("email:" + send_email_notice(debt.contact_email, subject, message))
     if channel in {"sms", "both"} and debt.contact_phone:
-        parts.append("sms:" + send_sms_notice(debt.contact_phone, msg))
+        parts.append("sms:" + send_sms_notice(debt.contact_phone, message))
     return " | ".join(parts) if parts else "skipped_no_contact"
+
+
+def send_debt_reminder(debt, channel: str = "both") -> str:
+    due = f" is due on {debt.due_date}" if debt.due_date else " has no scheduled due date"
+    message = (
+        f"Hi {debt.counterparty},\n\n"
+        f"This is a reminder that the outstanding balance of GHS {debt.outstanding_ghs:,.2f} for K-Ventures{due}. "
+        "Please let me know once the payment has been processed.\nThank you"
+    )
+    return _send_debt_notice(debt, "K-Ventures Payment Reminder", message, channel)
+
+
+def send_debt_activity_notice(debt, activity, amount):
+    message = (
+        f"Hi {debt.counterparty},\n\n"
+        f"Your K-Ventures account activity was updated: {activity}, GHS {amount:,.2f}. "
+        f"Your outstanding balance is GHS {debt.outstanding_ghs:,.2f}.\nThank you"
+    )
+    return _send_debt_notice(debt, "K-Ventures Account Activity", message)
 
 
 def send_custody_balance_alert(

@@ -1,7 +1,8 @@
 """Production Flask entry point for Gunicorn."""
 import os
 
-from flask_wtf.csrf import CSRFProtect
+from flask import flash, redirect, request, url_for
+from flask_wtf.csrf import CSRFError, CSRFProtect
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from app import create_app
@@ -19,3 +20,18 @@ app = create_app({
 })
 app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1)
 CSRFProtect(app)
+
+
+@app.errorhandler(CSRFError)
+def handle_csrf_error(error):
+    if request.endpoint == "login":
+        flash("Please submit the refreshed sign-in form.", "error")
+        return redirect(url_for("login"), code=303)
+    return error
+
+
+@app.after_request
+def prevent_login_form_caching(response):
+    if request.endpoint == "login":
+        response.headers["Cache-Control"] = "no-store"
+    return response

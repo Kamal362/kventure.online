@@ -1,3 +1,4 @@
+{% from "action_icons.html" import action_icon %}
 {% extends "base.html" %}
 {% block title %}Attendance — K-Ventures{% endblock %}
 {% block heading %}🕒 Attendance{% endblock %}
@@ -27,8 +28,8 @@
         <td>{{ r.user.name if r.user else '' }}</td><td>{{ r.clock_in_at | ghana }}</td><td>{{ r.clock_out_at | ghana }}</td><td>{{ r.notes }}</td>
         {% if current_user.role == 'owner' %}
         <td class="row-actions">
-          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-att-{{ r.id }}', 'att', {{ r.id }})">Edit</button>
-          <form method="post" style="display:inline" onsubmit="return confirm('Delete shift?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_record"><input type="hidden" name="att_id" value="{{ r.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>
+          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-att-{{ r.id }}', 'att', {{ r.id }})" aria-label="Edit" title="Edit">{{ action_icon("edit") }}</button>
+          <form method="post" style="display:inline" data-confirm="Delete shift?">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_record"><input type="hidden" name="att_id" value="{{ r.id }}"><button class="btn btn-danger btn-sm" type="submit" aria-label="Delete" title="Delete">{{ action_icon("trash") }}</button></form>
         </td>
         {% else %}<td>—</td>{% endif %}
       </tr>

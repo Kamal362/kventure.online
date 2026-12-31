@@ -1,3 +1,4 @@
+{% from "action_icons.html" import action_icon %}
 {% extends "base.html" %}
 {% block title %}Audit Log — K-Ventures{% endblock %}
 {% block heading %}🛡️ Audit Log{% endblock %}
@@ -12,7 +13,7 @@
       {% for l in logs %}
       <tr>
         <td>{{ l.created_at | ghana }}</td><td>{{ l.user.name if l.user else 'System' }}</td><td><span class="badge">{{ l.action }}</span></td>{% if is_owner %}<td>{{ l.details }}</td>
-        <td><form method="post" onsubmit="return confirm('Delete log?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_log"><input type="hidden" name="log_id" value="{{ l.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form></td>{% endif %}
+        <td><form method="post" data-confirm="Delete log?">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_log"><input type="hidden" name="log_id" value="{{ l.id }}"><button class="btn btn-danger btn-sm" type="submit" aria-label="Delete" title="Delete">{{ action_icon("trash") }}</button></form></td>{% endif %}
       </tr>
       {% endfor %}
     </tbody></table>

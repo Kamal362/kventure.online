@@ -66,5 +66,17 @@
     {% block content %}{% endblock %}
   </main>
 </div>
+<dialog id="action-confirmation" class="confirm-dialog" aria-labelledby="confirmation-title" aria-describedby="confirmation-message">
+  <form method="dialog">
+    <span class="confirm-mark" aria-hidden="true">!</span>
+    <h2 id="confirmation-title">Confirm action</h2>
+    <p id="confirmation-message"></p>
+    <div class="confirm-actions">
+      <button class="btn btn-sec" value="cancel" autofocus>Cancel</button>
+      <button class="btn" value="confirm" id="confirmation-button">Confirm</button>
+    </div>
+  </form>
+</dialog>
+<script src="{{ url_for('static', filename='confirm.js') }}" defer></script>
 </body>
 </html>

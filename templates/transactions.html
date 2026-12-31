@@ -1,3 +1,4 @@
+{% from "action_icons.html" import action_icon %}
 {% extends "base.html" %}
 {% block title %}Transactions — K-Ventures{% endblock %}
 {% block heading %}📈 Subsequent Transactions &amp; P&amp;L{% endblock %}
@@ -46,8 +47,8 @@
         <td class="{{ 'pos' if t.amount_ghs > 0 else ('neg' if t.amount_ghs < 0 else '') }}">GHS {{ "{:+,.2f}".format(t.amount_ghs) }}</td>
         <td>{{ t.counterparty }}</td><td>{{ t.reference }}</td>
         {% if is_owner %}<td class="row-actions">
-          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-tx-{{ t.id }}', 'tx', {{ t.id }})">Edit</button>
-          <form method="post" style="display:inline" onsubmit="return confirm('Delete tx?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete"><input type="hidden" name="tx_id" value="{{ t.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>
+          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-tx-{{ t.id }}', 'tx', {{ t.id }})" aria-label="Edit" title="Edit">{{ action_icon("edit") }}</button>
+          <form method="post" style="display:inline" data-confirm="Delete tx?">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete"><input type="hidden" name="tx_id" value="{{ t.id }}"><button class="btn btn-danger btn-sm" type="submit" aria-label="Delete" title="Delete">{{ action_icon("trash") }}</button></form>
         </td>{% endif %}
       </tr>
       {% if is_owner %}<tr id="edit-tx-{{ t.id }}" data-drawer-group="tx-{{ t.id }}" class="collapse-card collapsed"><td colspan="7">

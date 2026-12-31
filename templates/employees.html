@@ -1,3 +1,4 @@
+{% from "action_icons.html" import action_icon %}
 {% extends "base.html" %}
 {% block title %}Employees — K-Ventures{% endblock %}
 {% block heading %}👥 Employees &amp; Access{% endblock %}
@@ -28,10 +29,10 @@
         <td>{{ e.name }}</td><td>{{ e.email }}</td><td>{{ e.phone }}</td><td>{{ e.role }}</td>
         <td><span class="badge {{ 'badge-ok' if e.is_active else 'badge-err' }}">{{ 'Active' if e.is_active else 'Disabled' }}</span></td>
         {% if is_owner %}<td class="row-actions">
-          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-emp-{{ e.id }}', 'emp', {{ e.id }})">Edit</button>
+          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-emp-{{ e.id }}', 'emp', {{ e.id }})" aria-label="Edit" title="Edit">{{ action_icon("edit") }}</button>
           {% if e.id != current_user.id %}
           <form method="post" style="display:inline">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="toggle"><input type="hidden" name="emp_id" value="{{ e.id }}"><button class="btn btn-sec btn-sm" type="submit">{{ 'Disable' if e.is_active else 'Enable' }}</button></form>
-          <form method="post" style="display:inline" onsubmit="return confirm('Delete {{ e.email }}?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete"><input type="hidden" name="emp_id" value="{{ e.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>
+          <form method="post" style="display:inline" data-confirm="Delete {{ e.email }}?">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete"><input type="hidden" name="emp_id" value="{{ e.id }}"><button class="btn btn-danger btn-sm" type="submit" aria-label="Delete" title="Delete">{{ action_icon("trash") }}</button></form>
           {% endif %}
         </td>{% endif %}
       </tr>
@@ -59,7 +60,14 @@
                 {{ label }}
               </label>
               {% endfor %}
+              {% for key, label in activity_permissions.items() %}
+              <label>
+                <input type="checkbox" name="sections" value="{{ key }}" {% if key in permissions.get(e.id, default_sections) %}checked{% endif %}>
+                {{ label }}
+              </label>
+              {% endfor %}
             </div>
+            <p>To delegate activity, also grant access to its page. Employees can add and remove individual entries.</p>
           </fieldset>
           <button class="btn btn-sm" type="submit">Save permissions</button>
         </form>

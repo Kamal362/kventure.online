@@ -1,3 +1,4 @@
+{% from "action_icons.html" import action_icon %}
 {% extends "base.html" %}
 {% block title %}Debts &amp; Reminders — K-Ventures{% endblock %}
 {% block heading %}💳 Debts, Contacts &amp; Due Reminders{% endblock %}
@@ -22,7 +23,7 @@
   </button>
   <div class="section-body" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
     <span style="font-size:0.88rem;color:var(--muted)">Today: <strong>{{ today }}</strong></span>
-    {% if is_owner %}<form method="post">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="remind_due"><button class="btn" type="submit">⏰ Send Due/Overdue Reminders ({{ due_count }})</button></form>{% endif %}
+    {% if is_owner %}<form method="post" data-confirm="Send reminders for all due and overdue debts?">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="remind_due"><button class="btn" type="submit">⏰ Send Due/Overdue Reminders ({{ due_count }})</button></form>{% endif %}
   </div>
 </section>{% endif %}
 {% if is_owner %}<section class="card section-card" id="sec-debts-form">
@@ -59,10 +60,10 @@
         <td><strong>GHS {{ "{:,.2f}".format(d.outstanding_ghs) }}</strong></td>
         <td style="font-size:0.76rem">{{ d.last_reminder_status }}</td>
         <td class="row-actions">
-          {% if is_owner %}<form method="post" style="display:inline">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="remind"><input type="hidden" name="debt_id" value="{{ d.id }}"><input type="hidden" name="channel" value="both"><button class="btn btn-sec btn-sm" type="submit">🔔 Remind</button></form>{% endif %}
-{% if is_owner %}          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-d-{{ d.id }}', 'debt', {{ d.id }})">Edit</button>{% endif %}
-          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('rep-d-{{ d.id }}', 'debt', {{ d.id }})">Activity ({{ d.repayments|length }})</button>
-          {% if is_owner %}<form method="post" style="display:inline" onsubmit="return confirm('Delete debt?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete"><input type="hidden" name="debt_id" value="{{ d.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>{% endif %}
+          {% if is_owner %}<form method="post" style="display:inline" data-confirm="Send a payment reminder to this debtor?">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="remind"><input type="hidden" name="debt_id" value="{{ d.id }}"><input type="hidden" name="channel" value="both"><button class="btn btn-sec btn-sm" type="submit" aria-label="Send reminder" title="Send reminder">{{ action_icon("bell") }}</button></form>{% endif %}
+{% if is_owner %}          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-d-{{ d.id }}', 'debt', {{ d.id }})" aria-label="Edit" title="Edit">{{ action_icon("edit") }}</button>{% endif %}
+          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('rep-d-{{ d.id }}', 'debt', {{ d.id }})" aria-label="View account activity" title="Activity">{{ action_icon("activity") }} {{ d.repayments|length }}</button>
+          {% if is_owner %}<form method="post" style="display:inline" data-confirm="Delete this debt and its account activity? Ledger history will be kept.">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete"><input type="hidden" name="debt_id" value="{{ d.id }}"><button class="btn btn-danger btn-sm" type="submit" aria-label="Delete" title="Delete">{{ action_icon("trash") }}</button></form>{% endif %}
         </td>
       </tr>
       {% if is_owner %}<tr id="edit-d-{{ d.id }}" data-drawer-group="debt-{{ d.id }}" class="collapse-card collapsed"><td colspan="6">
@@ -85,7 +86,7 @@
           <p>Principal <strong>GHS {{ "{:,.2f}".format(d.principal_ghs) }}</strong>
             · Paid <strong>GHS {{ "{:,.2f}".format(d.repaid_ghs) }}</strong>
             · Outstanding <strong>GHS {{ "{:,.2f}".format(d.outstanding_ghs) }}</strong></p>
-          {% if is_owner %}
+          {% if can_manage_debt_activity %}
           <form method="post" class="form-inline-bar">
             {% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
             <input type="hidden" name="debt_id" value="{{ d.id }}">
@@ -100,7 +101,7 @@
               <span>{{ rp.paid_at | ghana }} · <strong>{{ 'Additional funds' if rp.amount_ghs < 0 else 'Part payment' }}</strong>
                 GHS {{ "{:,.2f}".format(rp.amount_ghs | abs) }} · Balance GHS {{ "{:,.2f}".format(rp.balance_after_ghs) }}
                 {% if rp.reference %} · {{ rp.reference }}{% endif %}</span>
-              {% if is_owner %}<form method="post" onsubmit="return confirm('Remove this activity and recalculate the balance?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_repayment"><input type="hidden" name="repayment_id" value="{{ rp.id }}"><button class="btn btn-danger btn-sm" type="submit">Remove</button></form>{% endif %}
+              {% if can_manage_debt_activity %}<form method="post" data-confirm="Remove this activity and recalculate the balance?">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_repayment"><input type="hidden" name="repayment_id" value="{{ rp.id }}"><button class="btn btn-danger btn-sm" type="submit" aria-label="Remove activity" title="Remove activity">{{ action_icon("trash") }}</button></form>{% endif %}
             </div>
           {% else %}<p>No activity recorded.</p>
           {% endfor %}

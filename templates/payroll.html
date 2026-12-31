@@ -1,3 +1,4 @@
+{% from "action_icons.html" import action_icon %}
 {% extends "base.html" %}
 {% block title %}Payroll — K-Ventures{% endblock %}
 {% block heading %}💵 Payroll{% endblock %}
@@ -29,8 +30,8 @@
       <tr>
         <td>{{ r.user.name if r.user else '' }}</td><td>{{ r.month }}</td><td>GHS {{ "{:,.2f}".format(r.amount_ghs) }}</td><td>{{ r.status }}</td><td>{{ r.payment_reference }}</td>
         {% if is_owner %}<td class="row-actions">
-          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-pay-{{ r.id }}', 'pay', {{ r.id }})">Edit</button>
-          <form method="post" style="display:inline" onsubmit="return confirm('Delete payroll?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete"><input type="hidden" name="pay_id" value="{{ r.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>
+          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-pay-{{ r.id }}', 'pay', {{ r.id }})" aria-label="Edit" title="Edit">{{ action_icon("edit") }}</button>
+          <form method="post" style="display:inline" data-confirm="Delete payroll?">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete"><input type="hidden" name="pay_id" value="{{ r.id }}"><button class="btn btn-danger btn-sm" type="submit" aria-label="Delete" title="Delete">{{ action_icon("trash") }}</button></form>
         </td>{% endif %}
       </tr>
       {% if is_owner %}<tr id="edit-pay-{{ r.id }}" data-drawer-group="pay-{{ r.id }}" class="collapse-card collapsed"><td colspan="6">

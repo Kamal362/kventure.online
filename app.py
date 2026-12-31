@@ -23,7 +23,7 @@ from services.accounting import compute_daily_close_metrics, compute_subsequent_
 from services.providers import (
     broadcast_daily_close_report, get_integration_status,
     send_custody_balance_alert, send_debt_reminder,
-    send_email_notice, send_sms_notice,
+    send_debt_activity_notice, send_email_notice, send_sms_notice,
 )
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -45,6 +45,10 @@ NAV_SECTIONS = (
 )
 DEFAULT_EMPLOYEE_SECTIONS = frozenset({"attendance", "profile", "public_info"})
 SECTION_KEYS = frozenset(section[0] for section in NAV_SECTIONS)
+ACCOUNT_ACTIVITY_PERMISSIONS = {
+    "debts_activity": "Manage debtor activity",
+    "custody_activity": "Manage custody activity",
+}
 
 
 def employee_sections(user_id):
@@ -199,6 +203,8 @@ def create_app(test_config=None):
             "is_owner": bool(user and user.role == "owner"),
             "sidebar_sections": [section for section in NAV_SECTIONS if section[0] in allowed],
             "home_endpoint": home_endpoint(user),
+            "can_manage_debt_activity": can_manage_activity(user, "debts"),
+            "can_manage_custody_activity": can_manage_activity(user, "custody"),
         }
 
     def visible_sections(user):
@@ -214,7 +220,11 @@ def create_app(test_config=None):
         allowed = visible_sections(user)
         return next((endpoint for key, endpoint, _, _ in NAV_SECTIONS if key in allowed), "public_info")
 
-    def section_required(section, *employee_actions):
+    def can_manage_activity(user, section):
+        return bool(user and (user.role == "owner" or
+            {section, f"{section}_activity"} <= employee_sections(user.id)))
+
+    def section_required(section, *employee_actions, activity_actions=()):
         def decorate(fn):
             @login_required
             @wraps(fn)
@@ -225,8 +235,11 @@ def create_app(test_config=None):
                             abort(403)
                         flash("You do not have access to this section.", "error")
                         return redirect(url_for(home_endpoint(user)))
-                    if request.method == "POST" and request.form.get("action") not in employee_actions:
-                        abort(403)
+                    if request.method == "POST":
+                        action = request.form.get("action")
+                        delegated = action in activity_actions and can_manage_activity(user, section)
+                        if action not in employee_actions and not delegated:
+                            abort(403)
                 return fn(user, *args, **kwargs)
             return wrapper
         return decorate
@@ -236,7 +249,8 @@ def create_app(test_config=None):
         def wrapper(*args, **kwargs):
             user = current_user()
             if not user:
-                flash("Session expired or not signed in.", "error")
+                if session.pop("user_id", None) is not None:
+                    flash("Please sign in again to continue.", "error")
                 return redirect(url_for("login"))
             return fn(user, *args, **kwargs)
         return wrapper
@@ -255,7 +269,8 @@ def create_app(test_config=None):
         def wrapper(*args, **kwargs):
             user = current_user()
             if not user:
-                flash("Session expired or not signed in.", "error")
+                if session.pop("user_id", None) is not None:
+                    flash("Please sign in again to continue.", "error")
                 return redirect(url_for("login"))
             if user.role != "owner":
                 flash("Owner permission required.", "error")
@@ -825,7 +840,7 @@ def create_app(test_config=None):
             elif action == "permissions":
                 employee = db.session.get(User, request.form.get("emp_id", type=int) or 0)
                 sections = set(request.form.getlist("sections"))
-                if not employee or employee.role != "employee" or not sections <= SECTION_KEYS:
+                if not employee or employee.role != "employee" or not sections <= SECTION_KEYS.union(ACCOUNT_ACTIVITY_PERMISSIONS):
                     abort(400)
                 access = db.session.get(EmployeeAccess, employee.id)
                 if access is None:
@@ -899,6 +914,7 @@ def create_app(test_config=None):
         return render_template(
             "employees.html", page="employees", employees=employees,
             nav_sections=NAV_SECTIONS, permissions=permissions, default_sections=DEFAULT_EMPLOYEE_SECTIONS,
+            activity_permissions=ACCOUNT_ACTIVITY_PERMISSIONS,
         )
 
     # --- Payroll ---
@@ -946,7 +962,7 @@ def create_app(test_config=None):
 
     # --- Debts & Due-Date Reminders ---
     @app.route("/debts", methods=["GET", "POST"])
-    @section_required("debts")
+    @section_required("debts", activity_actions=("repay", "advance", "delete_repayment"))
     def debts_page(user):
         today = datetime.now(Config.APP_TIMEZONE).strftime("%Y-%m-%d")
         if request.method == "POST":
@@ -985,12 +1001,15 @@ def create_app(test_config=None):
                     log_action(user.id, "debt_edited", d.counterparty)
                     flash("Debt record updated.", "success")
             elif action == "delete":
-                d = db.session.get(DebtRecord, int(request.form.get("debt_id", 0)))
-                if d:
-                    cp = d.counterparty
-                    db.session.delete(d)
-                    db.session.commit()
-                    log_action(user.id, "debt_deleted", cp)
+                debt_id = request.form.get("debt_id", type=int)
+                debt = db.session.get(DebtRecord, debt_id, with_for_update=True) if debt_id else None
+                if debt:
+                    # Keep ledger history while removing its link to the deleted account.
+                    db.session.execute(db.update(TransactionLedger).where(
+                        TransactionLedger.debt_id == debt.id
+                    ).values(debt_id=None))
+                    db.session.delete(debt)
+                    log_action(user.id, "debt_deleted", debt.counterparty)
                     flash("Debt record deleted.", "success")
             elif action == "remind":
                 d = db.session.get(DebtRecord, int(request.form.get("debt_id", 0)))
@@ -1038,7 +1057,9 @@ def create_app(test_config=None):
                         debt_id=debt.id, created_by_id=user.id,
                     ))
                     log_action(user.id, "debt_advanced" if is_advance else "debt_repaid", f"{debt.counterparty}: GHS {amount:,.2f}")
-                    flash(f"Recorded {label.lower()}. Outstanding: GHS {debt.outstanding_ghs:,.2f}.", "success")
+                    notice = send_debt_activity_notice(debt, label, amount)
+                    log_action(user.id, "debt_activity_notice", notice)
+                    flash(f"Recorded {label.lower()}. Outstanding: GHS {debt.outstanding_ghs:,.2f}. Notice: {notice}", "success")
                 else:
                     flash("Enter a positive amount. A payment cannot exceed the outstanding balance.", "error")
             elif action == "delete_repayment":
@@ -1059,7 +1080,10 @@ def create_app(test_config=None):
                     db.session.flush()
                     _recompute_debt_activity(debt)
                     log_action(user.id, "debt_activity_removed", f"{debt.counterparty}: #{entry_id}, GHS {abs(entry.amount_ghs):,.2f}")
-                    flash("Activity removed and balance recalculated.", "success")
+                    label = "Additional funds removed" if entry.amount_ghs < 0 else "Part payment removed"
+                    notice = send_debt_activity_notice(debt, label, abs(entry.amount_ghs))
+                    log_action(user.id, "debt_activity_notice", notice)
+                    flash(f"Activity removed and balance recalculated. Notice: {notice}", "success")
             return redirect(url_for("debts_page"))
 
         debts = DebtRecord.query.order_by(DebtRecord.created_at.desc()).all()
@@ -1070,7 +1094,7 @@ def create_app(test_config=None):
 
     # --- Client Custody & Automatic Balance Alerts ---
     @app.route("/custody", methods=["GET", "POST"])
-    @section_required("custody")
+    @section_required("custody", activity_actions=("tx", "delete_tx"))
     def custody_page(user):
         tz = Config.APP_TIMEZONE
         today = datetime.now(tz).strftime("%Y-%m-%d")

@@ -211,3 +211,51 @@ def test_account_activity_adds_and_reverses_payments(client, monkeypatch):
     assert db.session.get(CustodyTransaction, 3).balance_after_ghs == 245
     post("/custody", "delete_tx", tx_id=3)
     assert account.balance_ghs == 345
+
+
+def test_deleting_debt_preserves_ledger_with_foreign_keys_enabled(client):
+    from models import DebtRecord, DebtRepayment, TransactionLedger
+
+    db.session.execute(db.text("PRAGMA foreign_keys=ON"))
+    debt = DebtRecord(counterparty="Test", direction="receivable", principal_ghs=100)
+    db.session.add(debt)
+    db.session.flush()
+    db.session.add(DebtRepayment(debt_id=debt.id, amount_ghs=20))
+    ledger = TransactionLedger(debt_id=debt.id, tx_date="2026-12-31", tx_type="debt_repayment")
+    db.session.add(ledger)
+    db.session.commit()
+    debt_id, ledger_id = debt.id, ledger.id
+    login(client, "owner@test.com")
+    assert client.post("/debts", data={"action": "delete", "debt_id": debt_id}).status_code == 302
+    assert db.session.get(DebtRecord, debt_id) is None
+    assert DebtRepayment.query.filter_by(debt_id=debt_id).count() == 0
+    assert db.session.get(TransactionLedger, ledger_id).debt_id is None
+
+
+def test_delegated_debt_activity_sends_notice(client, monkeypatch):
+    from models import DebtRecord
+
+    notices = []
+    monkeypatch.setattr("app.send_debt_activity_notice",
+                        lambda debt, label, amount: notices.append((debt.outstanding_ghs, label, amount)) or "mock_sent")
+    debt = DebtRecord(counterparty="Test", direction="receivable", principal_ghs=100)
+    db.session.add(debt)
+    db.session.commit()
+    debt_id = debt.id
+    owner = client.application.test_client()
+    login(owner, "owner@test.com")
+    login(client, "staff@test.com")
+    assert owner.post("/employees", data={"action": "permissions", "emp_id": 2,
+                      "sections": ["debts", "debts_activity"]}).status_code == 302
+    assert b"Record Payment" in client.get("/debts").data
+    assert client.post("/debts", data={"action": "repay", "debt_id": debt_id,
+                       "amount_ghs": 25}).status_code == 302
+    assert notices == [(75, "Part payment", 25)]
+    assert client.post("/debts", data={"action": "delete", "debt_id": debt_id}).status_code == 403
+
+
+def test_first_visit_redirects_without_expired_session_notice(client):
+    response = client.get("/", follow_redirects=True)
+    assert response.status_code == 200
+    assert b"Please sign in again" not in response.data
+    assert b"Session expired" not in response.data

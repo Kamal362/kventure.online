@@ -1,3 +1,4 @@
+{% from "action_icons.html" import action_icon %}
 {% extends "base.html" %}
 {% block title %}Daily Close — K-Ventures{% endblock %}
 {% block heading %}🧾 Daily Close &amp; Wallets{% endblock %}
@@ -52,7 +53,7 @@
           <td><input type="text" name="phone_number" value="{{ w.phone_number or '' }}" placeholder="e.g. 0240000000" form="wallet-edit-{{ w.id }}" style="margin:0;width:140px"></td>
           {% if is_owner %}<td class="row-actions">
             <button class="btn btn-sec btn-sm" type="submit" form="wallet-edit-{{ w.id }}">Update</button>
-            <form method="post" style="display:inline" onsubmit="return confirm('Archive wallet field {{ w.name }}?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
+            <form method="post" style="display:inline" data-confirm="Archive wallet field {{ w.name }}?">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}
               <input type="hidden" name="action" value="archive_wallet">
               <input type="hidden" name="wallet_id" value="{{ w.id }}">
               <button class="btn btn-danger btn-sm" type="submit">Delete</button>
@@ -82,9 +83,9 @@
         <td><span class="badge">{{ c.report_email_summary }}</span></td>
         {% if is_owner %}<td class="row-actions">
           <button class="btn btn-sm" type="button" onclick="toggleDrawer('fields-dc-{{ c.id }}', 'dc', {{ c.id }})">Fields</button>
-          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-dc-{{ c.id }}', 'dc', {{ c.id }})">Edit All</button>
-          <form method="post" style="display:inline">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="resend_report"><input type="hidden" name="close_id" value="{{ c.id }}"><button class="btn btn-sec btn-sm" type="submit">✉️</button></form>
-          <form method="post" style="display:inline" onsubmit="return confirm('Delete close {{ c.close_date }}?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_close"><input type="hidden" name="close_id" value="{{ c.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>
+          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-dc-{{ c.id }}', 'dc', {{ c.id }})" aria-label="Edit all fields" title="Edit all fields">{{ action_icon("edit") }}</button>
+          <form method="post" style="display:inline">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="resend_report"><input type="hidden" name="close_id" value="{{ c.id }}"><button class="btn btn-sec btn-sm" type="submit" aria-label="Resend report" title="Resend report">{{ action_icon("mail") }}</button></form>
+          <form method="post" style="display:inline" data-confirm="Delete close {{ c.close_date }}?">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_close"><input type="hidden" name="close_id" value="{{ c.id }}"><button class="btn btn-danger btn-sm" type="submit" aria-label="Delete" title="Delete">{{ action_icon("trash") }}</button></form>
         </td>{% endif %}
       </tr>
       {% if is_owner %}<tr id="fields-dc-{{ c.id }}" data-drawer-group="dc-{{ c.id }}" class="collapse-card collapsed"><td colspan="6">

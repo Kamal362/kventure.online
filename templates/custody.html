@@ -1,3 +1,4 @@
+{% from "action_icons.html" import action_icon %}
 {% extends "base.html" %}
 {% block title %}Client Custody — K-Ventures{% endblock %}
 {% block heading %}🏦 Client Custody &amp; Automatic Balance Alerts{% endblock %}
@@ -43,9 +44,9 @@
         <td style="font-size:0.78rem">{{ a.email or '—' }}<br>{{ a.phone or '—' }}</td>
         <td><strong>GHS {{ "{:,.2f}".format(a.balance_ghs) }}</strong></td>
         <td class="row-actions">
-{% if is_owner %}          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-c-{{ a.id }}', 'custody', {{ a.id }})">Edit</button>{% endif %}
-          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('hist-c-{{ a.id }}', 'custody', {{ a.id }})">Activity ({{ a.transactions|length }})</button>
-          {% if is_owner %}<form method="post" style="display:inline" onsubmit="return confirm('Delete custody client?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_account"><input type="hidden" name="account_id" value="{{ a.id }}"><button class="btn btn-danger btn-sm" type="submit">Del</button></form>{% endif %}
+{% if is_owner %}          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('edit-c-{{ a.id }}', 'custody', {{ a.id }})" aria-label="Edit" title="Edit">{{ action_icon("edit") }}</button>{% endif %}
+          <button class="btn btn-sec btn-sm" type="button" onclick="toggleDrawer('hist-c-{{ a.id }}', 'custody', {{ a.id }})" aria-label="View account activity" title="Activity">{{ action_icon("activity") }} {{ a.transactions|length }}</button>
+          {% if is_owner %}<form method="post" style="display:inline" data-confirm="Delete custody client?">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_account"><input type="hidden" name="account_id" value="{{ a.id }}"><button class="btn btn-danger btn-sm" type="submit" aria-label="Delete" title="Delete">{{ action_icon("trash") }}</button></form>{% endif %}
         </td>
       </tr>
       {% if is_owner %}<tr id="edit-c-{{ a.id }}" data-drawer-group="custody-{{ a.id }}" class="collapse-card collapsed"><td colspan="4">
@@ -61,7 +62,7 @@
       </td></tr>{% endif %}
       <tr id="hist-c-{{ a.id }}" data-drawer-group="custody-{{ a.id }}" class="collapse-card collapsed"><td colspan="4">
         <div class="sub-drawer">
-          {% if is_owner %}
+          {% if can_manage_custody_activity %}
           <form method="post" class="sub-drawer">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="tx"><input type="hidden" name="account_id" value="{{ a.id }}">
             <div class="grid">
               <div><label>Type</label><select name="tx_type"><option value="deposit">Deposit / Part Payment (+)</option><option value="withdrawal">Withdrawal / Funds Released (−)</option><option value="fee">Fee (−)</option><option value="adjustment">Adjustment (+/−)</option></select></div>
@@ -92,7 +93,7 @@
                   </div>
                 {% endif %}
               </div>
-              {% if is_owner %}<form method="post" onsubmit="return confirm('Remove this activity and recalculate the balance?')">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_tx"><input type="hidden" name="tx_id" value="{{ t.id }}"><button class="btn btn-danger btn-sm" type="submit">Remove</button></form>{% endif %}
+              {% if can_manage_custody_activity %}<form method="post" data-confirm="Remove this activity and recalculate the balance?">{% if csrf_token is defined %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endif %}<input type="hidden" name="action" value="delete_tx"><input type="hidden" name="tx_id" value="{{ t.id }}"><button class="btn btn-danger btn-sm" type="submit" aria-label="Remove activity" title="Remove activity">{{ action_icon("trash") }}</button></form>{% endif %}
             </div>
           {% else %}<p>No activity recorded.</p>
           {% endfor %}
